@@ -1074,18 +1074,14 @@ class TransaksiController extends Controller
             ];
 
             if ($request->unit < $jumlah_barang) {
-                if ($status != 'rusak') {
-                    $transaksi = Transaksi::create($trx_penghapusan);
-                }
+                $transaksi = Transaksi::create($trx_penghapusan);
                 Inventaris::where('id', $id_inv)->update($update_inventaris);
 
                 if ($status != 'revaluasi') {
                     Inventaris::create($insert_inventaris);
                 }
             } else {
-                if ($status != 'rusak') {
-                    $transaksi = Transaksi::create($trx_penghapusan);
-                }
+                $transaksi = Transaksi::create($trx_penghapusan);
                 Inventaris::where('id', $id_inv)->update($update_sts_inventaris);
             }
 
@@ -1133,13 +1129,10 @@ class TransaksiController extends Controller
                 $msg = 'Penjualan '.$request->unit.' unit '.$barang;
             }
 
-            if ($status == 'rusak') {
-                return response()->json([
-                    'success' => true,
-                    'msg' => $msg,
-                    'view' => '',
-                ]);
-            }
+            // `rusak` dulu dicekul dari jurnal (commit bdcdcec4c, 2024-07-05):
+            // inventaris berubah status tapi Transaksi::create tidak dipanggil,
+            // lalu response tetap success:true dengan view kosong. Sekarang
+            // cabang rusak memakai jalur normal di atas, jadi $transaksi ada.
         } else {
             if (Keuangan::startWith($request->disimpan_ke, '1.2.01') || Keuangan::startWith($request->disimpan_ke, '1.2.03')) {
                 $data = $request->only([
