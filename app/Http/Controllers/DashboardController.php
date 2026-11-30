@@ -818,6 +818,70 @@ class DashboardController extends Controller
         ]);
     }
 
+    /**
+     * Agregasi saldo per rekening untuk satu bulan.
+     *
+     * VERSI LAMA memakai Rekening::withSum(['trx_debit' => ..., 'trx_kredit' => ...])
+     * yang diterjemahkan Laravel menjadi DEPENDENT SUBQUERY: tabel transaksi_<lokasi>
+     * di-scan PENUH untuk tiap rekening. Pada lokasi 26 (144 rekening x 86.190
+     * transaksi) butuh >300 detik sampai PHP-FPM meng-terminate worker dan nginx
+     * mengembalikan 502.
+     *
+     * VERSI INI menggabungkan kedua sisi dengan GROUP BY sekali jalan lalu
+     * memetakannya di aplikasi. Diukur pada data produksi yang sama: ~2 detik.
+     */
+    public static function hitungSaldoBulan(string $tahun, string $bulan, string $kodeAkun = '0', ?int $lokasi = null): array
+    {
+        $lokasi = $lokasi ?? (int) Session::get('lokasi');
+        $suffix = '_'.$lokasi;
+        $tabelTrx = 'transaksi'.$suffix;
+        $tabelRek = 'rekening'.$suffix;
+        $tglAwal = $tahun.'-01-01';
+        $tglKondisi = date('Y-m-t', strtotime($tahun.'-'.$bulan.'-01'));
+
+        $filter = static function ($query) use ($tglAwal, $tglKondisi) {
+            $query->whereBetween('tgl_transaksi', [$tglAwal, $tglKondisi])
+                ->whereNull('deleted_at');
+        };
+
+        $debit = DB::connection()
+            ->table($tabelTrx)
+            ->select('rekening_debit AS kode_akun')
+            ->selectRaw('SUM(jumlah) AS total')
+            ->where($filter)
+            ->groupBy('rekening_debit')
+            ->pluck('total', 'kode_akun');
+
+        $kredit = DB::connection()
+            ->table($tabelTrx)
+            ->select('rekening_kredit AS kode_akun')
+            ->selectRaw('SUM(jumlah) AS total')
+            ->where($filter)
+            ->groupBy('rekening_kredit')
+            ->pluck('total', 'kode_akun');
+
+        $query = DB::connection()->table($tabelRek)->orderBy('kode_akun', 'ASC');
+        if ($kodeAkun !== '0') {
+            $query->whereIn('kode_akun', explode(',', $kodeAkun));
+        }
+        $rekening = $query->get();
+
+        $saldo = [];
+        foreach ($rekening as $rek) {
+            $kode = (string) $rek->kode_akun;
+            $saldo[] = [
+                'id' => str_replace('.', '', $kode).$tahun.str_pad($bulan, 2, '0', STR_PAD_LEFT),
+                'kode_akun' => $kode,
+                'tahun' => $tahun,
+                'bulan' => intval($bulan),
+                'debit' => $debit->get($kode, 0),
+                'kredit' => $kredit->get($kode, 0),
+            ];
+        }
+
+        return $saldo;
+    }
+
     public function simpanSaldo()
     {
         $tahun = request()->get('tahun') ?: date('Y');
@@ -919,36 +983,10 @@ class DashboardController extends Controller
                 $data_id[] = $id;
             }
         } else {
-            $date = $tahun.'-'.$bulan.'-01';
-            $tgl_kondisi = date('Y-m-t', strtotime($date));
-            $rekening = Rekening::withSum([
-                'trx_debit' => function ($query) use ($tgl_kondisi, $tahun) {
-                    $query->whereBetween('tgl_transaksi', [$tahun.'-01-01', $tgl_kondisi])->where('deleted_at', null);
-                },
-            ], 'jumlah')->withSum([
-                'trx_kredit' => function ($query) use ($tgl_kondisi, $tahun) {
-                    $query->whereBetween('tgl_transaksi', [$tahun.'-01-01', $tgl_kondisi])->where('deleted_at', null);
-                },
-            ], 'jumlah')->orderBy('kode_akun', 'ASC');
-            if ($kode_akun != '0') {
-                $kode = explode(',', $kode_akun);
-                $rekening = $rekening->whereIn('kode_akun', $kode);
-            }
-
-            $rekening = $rekening->get();
-
-            foreach ($rekening as $rek) {
-                $id = str_replace('.', '', $rek->kode_akun).$tahun.str_pad($bulan, 2, '0', STR_PAD_LEFT);
-                $saldo[] = [
-                    'id' => $id,
-                    'kode_akun' => $rek->kode_akun,
-                    'tahun' => $tahun,
-                    'bulan' => intval($bulan),
-                    'debit' => $rek->trx_debit_sum_jumlah,
-                    'kredit' => $rek->trx_kredit_sum_jumlah,
-                ];
-
-                $data_id[] = $id;
+            // Agregasi GROUP BY sekali jalan; lihat docblock hitungSaldoBulan().
+            $saldo = self::hitungSaldoBulan($tahun, $bulan, $kode_akun);
+            foreach ($saldo as $row) {
+                $data_id[] = $row['id'];
             }
         }
 
