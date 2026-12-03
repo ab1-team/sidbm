@@ -488,12 +488,21 @@
             // Akun 1.1.04.* (cadangan kerugian piutang): lev1=1 debit-natural
             // tapi nilainya selalu minus (contra-asset). Kalau plus, justru
             // salah. Skip cek saldo.
+            // Akun 1.2.05.01 (Konstruksi Dalam Pengerjaan dan Uang Muka) dan
+            // 1.3.01.01 (Aset Lain-lain): dipakai sebagai sumber dana untuk
+            // reklasifikasi (uang muka/DP -> beban, pelunasan aset, dll).
+            // Saldo kom_saldo akun ini bisa belum teragregasi (stale) sehingga
+            // badge saldo tampil 0 walau ledger transaksi sudah punya saldo ->
+            // false positive "Nominal transaksi melebihi saldo". Buka blokir
+            // cek saldo untuk kedua akun ini.
             var lev1 = sumber_dana.split('.')[0]
             var skipCek = isInventaris
                 || (lev1 == '2' || lev1 == '3' || lev1 == '4' || lev1 == '5')
                 || sumber_dana.startsWith('1.2.02.')
                 || sumber_dana.startsWith('1.2.04.')
                 || sumber_dana.startsWith('1.1.04.')
+                || sumber_dana === '1.2.05.01'
+                || sumber_dana === '1.3.01.01'
 
             // Nominal minus (koreksi/penyesuaian): ijinkan TANPA cek saldo
             // apapun — nilainya sudah signed dan server-side menerima nilai
