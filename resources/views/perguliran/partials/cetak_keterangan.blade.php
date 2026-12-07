@@ -130,7 +130,7 @@
                             </tr>
                             <tr>
                                 <td class="f-12 text-center">
-                                    {{ ucwords(strtolower($dir->namadepan . ' ' . $dir->namabelakang)) }}
+                                    {{ $dir->namadepan . ' ' . $dir->namabelakang }}
                                 </td>
                             </tr>
                         </table>
