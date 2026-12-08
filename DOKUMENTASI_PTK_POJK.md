@@ -74,7 +74,7 @@ Render view penilaian_tingkat_kesehatan.blade.php
 
 ### Data Otomatis (parameter keuangan)
 - **Total Aset, Liabilitas, Ekuitas, Kas & Setara Kas** — dari helper `Keuangan::komSaldo()` via `Rekening` (akun 1.x, 2.x, 3.x)
-- **Cadangan Piutang (PPAP terbentuk)** — dari helper `Keuangan::aset()` (akun 1.1.14)
+- **Cadangan Piutang (PPAP terbentuk)** — dari helper `Keuangan::ptkPojkData()` (akun 1.1.04)
 - **Outstanding Pinjaman & Kolektibilitas** — dari helper `Keuangan::tingkat_kesehatan()` via `PinjamanIndividu`
 - **Pendapatan & Biaya** — dari helper `Keuangan::pendapatan()` dan `Keuangan::biaya()` (rekening 4.x dan 5.x)
 - **Modal Disetor** — dari helper `Keuangan::modal_awal()`
@@ -233,7 +233,7 @@ Deteksi koleksi menggunakan **substring matching case-insensitive** pada nama ko
 
 Rekomendasi di-generate dinamis dari rasio yang **tidak memenuhi** threshold. Setiap rekomendasi menyertakan:
 - **Nominal** selisih/need yang harus dipenuhi (Rp ...)
-- **Rekening** spesifik yang harus ditambah/dinaikkan (1.1.01, 1.1.02, 1.1.14, 3.1.01, dst.)
+- **Rekening** spesifik yang harus ditambah/dinaikkan (1.1.01, 1.1.02, 1.1.04, 3.1.01, dst.)
 - **Cara** yang actionable (tambah setoran, naikkan iuran, hapus buku, dst.)
 
 ### Helper Perhitungan Selisih
@@ -254,8 +254,8 @@ $need_kas           = max(0, ($liabilitas_lancar * 0.04) - $sum_kas);
 |---|---|
 | **`rasio_solvabilitas < 110%`** | Cara: (a) tambah ke **Kas 1.1.01** atau **Bank 1.1.02** dari setoran modal/hibah; (b) naikkan **Simpanan Pokok 3.1.01**, **Simpanan Wajib 3.1.02**, atau **Modal Hibah 3.1.03**; (c) kurangi liabilitas (bayar simpanan/utang bank tepat waktu). Target: Total Aset minimal **Rp X** (110% dari Liabilitas) |
 | **`rasio_ekuitas < 75%`** | Cara: (a) setoran Simpanan Pokok anggota baru di **3.1.01**; (b) naikkan Simpanan Wajib **3.1.02** (iuran bulanan); (c) setor modal hibah ke **3.1.03**; (d) alokasikan SHU ke cadangan **3.2.xx**. Target Total Ekuitas minimal **Rp X** (75% dari Modal Disetor) |
-| **`rasio_npl_neto > 5%`** | Cara: (a) kurangi NPL Neto menjadi ≤ **Rp X** (5% Outstanding), selisih diturunkan **Rp Y**; (b) restrukturisasi pinjaman KL/Diragukan; (c) hapus buku pinjaman Macet via mekanisme Penghapusan Piutang ke **1.1.14**; (d) early warning system (angsuran ke-3 → surat, ke-4 → kunjungan, ke-6 → collection); (e) coverage agunan minimal 125% |
-| **`ppap_coverage < 100%`** | Cara: (a) tambahkan penyisihan PPAP ke **Cadangan Piutang 1.1.14** sebesar **Rp X** agar coverage 100%; (b) sumber: alokasi SHU atau beban laba rugi; (c) formulasi: DPK 5%, KL 15%, Diragukan 50%, Macet 100% |
+| **`rasio_npl_neto > 5%`** | Cara: (a) kurangi NPL Neto menjadi ≤ **Rp X** (5% Outstanding), selisih diturunkan **Rp Y**; (b) restrukturisasi pinjaman KL/Diragukan; (c) hapus buku pinjaman Macet via mekanisme Penghapusan Piutang ke **1.1.04**; (d) early warning system (angsuran ke-3 → surat, ke-4 → kunjungan, ke-6 → collection); (e) coverage agunan minimal 125% |
+| **`ppap_coverage < 100%`** | Cara: (a) tambahkan penyisihan PPAP ke **Cadangan Piutang 1.1.04** sebesar **Rp X** agar coverage 100%; (b) sumber: alokasi SHU atau beban laba rugi; (c) formulasi: DPK 5%, KL 15%, Diragukan 50%, Macet 100% |
 | **`rasio_likuiditas < 4%`** | Cara: (a) tambah **Kas 1.1.01** atau **Bank 1.1.02** minimal **Rp X** untuk rasio 4%; (b) percepat penagihan, tunda pencairan, tarik simpanan berjangka jatuh tempo; (c) diversifikasi: 60% giro (**1.1.02.01**), 30% deposito on-call (**1.1.02.02**), 10% kas (**1.1.01**); (d) monitor **Simpanan Sukarela 2.1.02** dan **Simpanan Berjangka ≤1 tahun 2.1.03**; (e) target kas minimal **Rp X** |
 | **`roa < 0.5%`** | Cara: (a) naikkan laba ke minimal **Rp X** (gap **Rp Y**) dengan review margin jasa **4.1.xx** dan efisiensi **Beban Gaji 5.1.01**, **Beban ATK 5.1.02**, **Beban Administrasi 5.1.03**; (b) alirkan Kas/Bank ke **Piutang Pinjaman 1.1.03**; (c) review portofolio |
 | **Manajemen** | Selalu ditambahkan: dokumentasi rapat, kebijakan risiko, pelatihan SDM |
@@ -380,7 +380,7 @@ Method `PTK_POJK` ditulis uppercase. Disarankan rename ke `ptk_pojk` (snake_case
 | Initial | Penambahan method `PTK_POJK()` di controller + view `penilaian_tingkat_kesehatan.blade.php` |
 | Konsistensi KBP2 | View `kolekbilitas_pinjaman2.blade.php` diseragamkan ke 5 koleksi POJK tetap |
 | Fix PK 5 saat PPAP wajib = 0 | `ppap_coverage` di-set 100% ketika `ppap_wajib_minimum = 0` (tidak ada pinjaman KL/Diragukan/Macet), agar tidak salah trigger PK 5 |
-| Rekomendasi actionable | Setiap rekomendasi menyertakan **nominal selisih** dan **rekening spesifik** (Kas 1.1.01, Bank 1.1.02, Cadangan Piutang 1.1.14, Simpanan Pokok 3.1.01, dst.) serta cara perbaikan yang konkret |
+| Rekomendasi actionable | Setiap rekomendasi menyertakan **nominal selisih** dan **rekening spesifik** (Kas 1.1.01, Bank 1.1.02, Cadangan Piutang 1.1.04, Simpanan Pokok 3.1.01, dst.) serta cara perbaikan yang konkret |
 
 ---
 

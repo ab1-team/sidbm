@@ -1435,7 +1435,7 @@ class Keuangan
                 if ($lev2 === 1 && $lev3 === 3) {
                     $piutang_pinjaman += $saldo;
                 }
-                if ($lev3 === 4) {
+                if ($lev2 === 1 && $lev3 === 4) {
                     $cadangan_piutang += $saldo;
                 }
             } elseif ($lev1 === 2) {

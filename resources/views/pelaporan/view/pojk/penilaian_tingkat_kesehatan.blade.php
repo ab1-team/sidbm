@@ -115,7 +115,7 @@
             </tr>
             <tr>
                 <td class="t l b r" align="center">9</td>
-                <td class="t l b r">Cadangan PPAP yang Dibentuk (Akun 1.1.14)</td>
+                <td class="t l b r">Cadangan PPAP yang Dibentuk (Akun 1.1.04)</td>
                 <td class="t l b r" align="right">{{ number_format($a['cadangan_ppap_terbentuk'], 0, '.', ',') }}</td>
             </tr>
         </tbody>

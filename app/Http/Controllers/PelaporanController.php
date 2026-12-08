@@ -4400,7 +4400,7 @@ class PelaporanController extends Controller
                 $q->whereNull('tgl_nonaktif')->orWhere('tgl_nonaktif', '>', now());
             })->orderBy('kode_akun', 'ASC')->get(['kode_akun', 'nama_akun']);
 
-        $rek_cadangan = Rekening::where('kode_akun', 'like', '1.1.14%')
+        $rek_cadangan = Rekening::where('kode_akun', 'like', '1.1.04%')
             ->where(function ($q) {
                 $q->whereNull('tgl_nonaktif')->orWhere('tgl_nonaktif', '>', now());
             })->orderBy('kode_akun', 'ASC')->get(['kode_akun', 'nama_akun']);
