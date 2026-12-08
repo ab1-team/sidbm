@@ -88,15 +88,52 @@ class GenerateService
                 RencanaAngsuran::insert($res['rencana']);
             }
 
-            $real = collect($res['real'] ?? [])->filter(function ($item) {
-                return isset($item['id']) && intval($item['id']) > 0;
-            })->values()->all();
+            $real = $this->siapkanReal($res['real'] ?? []);
             if (count($real) > 0) {
                 RealAngsuran::insert($real);
             }
         });
 
         return true;
+    }
+
+    /**
+     * Susun baris real_angsuran yang siap diinsert.
+     *
+     * Kolom `id` real_angsuran = idtp transaksi. Satu idtp bisa dipakai dua
+     * pinjaman (kasus 107: 25446 milik 21302, tapi baris lama bertanda 21536
+     * yatim). Baris real yang id-nya sudah dipegang loan LAIN di-skip — kalau
+     * tidak, insert kena 1062 dan menimpanya berarti menghapus realisasi loan
+     * lain. Baris milik loan ini sendiri tetap lolos (regenerasi normal).
+     */
+    protected function siapkanReal(array $real): array
+    {
+        $real = collect($real)->filter(function ($item) {
+            return isset($item['id']) && intval($item['id']) > 0;
+        })->values();
+
+        if ($real->isEmpty()) {
+            return [];
+        }
+
+        $idtp = $real->pluck('id')->map(fn ($id) => (int) $id)->unique()->all();
+
+        // Baris lama yang memakai id tersebut beserta loan pemiliknya.
+        $milikIni = RealAngsuran::whereIn('id', $idtp)->pluck('loan_id', 'id');
+
+        return $real->filter(function ($row) use ($milikIni) {
+            $id = (int) $row['id'];
+            $loanExisting = $milikIni[$id] ?? null;
+
+            // Ada baris lama dengan id yang sama tapi loan-nya BERBEDA dan tidak
+            // ikut dihapus → skip: insert akan 1062, dan menimpanya berarti
+            // menghapus realisasi loan lain.
+            if ($loanExisting !== null && (string) $loanExisting !== (string) $row['loan_id']) {
+                return false;
+            }
+
+            return true;
+        })->values()->all();
     }
 
     /**
