@@ -37,9 +37,9 @@
             <tr style="background: rgb(74, 74, 74); font-weight: bold; color: #fff;">
                 <td height="15" align="center" width="4%">No</td>
                 <td align="center" width="10%">Tanggal</td>
-                <td align="center" width="8%">Ref ID.</td>
+                <td align="center" width="12%">Ref ID.</td>
                 <td align="center" width="8%">Kd. Rek</td>
-                <td align="center" width="35%">Keterangan</td>
+                <td align="center" width="31%">Keterangan</td>
                 <td align="center" width="15%">Debit</td>
                 <td align="center" width="15%">Kredit</td>
                 <td align="center" width="5%">Ins</td>
@@ -99,7 +99,7 @@
                     <tr style="background: {{ $bg }};">
                         <td height="15" align="center">{{ $number }}.</td>
                         <td align="center">{{ Tanggal::tglIndo($trx->tgl_transaksi) }}</td>
-                        <td align="left">{{ $ref_angs ?? $trx->idtp.'.0' }}</td>
+                        <td align="left" style="white-space: nowrap;">{{ $ref_angs ?? $trx->idtp.'.0' }}</td>
                         <td align="center">{{ $trx->rekening_debit }}</td>
                         <td align="left">{{ $trx->rek_debit->nama_akun }}</td>
                         <td align="right">{{ number_format($jumlah_angs, 2) }}</td>
@@ -115,7 +115,7 @@
                         <tr style="background: {{ $bg }};">
                             <td height="15" align="center">&nbsp;</td>
                             <td align="center">&nbsp;</td>
-                            <td align="left">{{ $ref_angs ?? $trx->idtp.'.'.$angs->idt }}</td>
+                            <td align="left" style="white-space: nowrap;">{{ $ref_angs ?? $trx->idtp.'.'.$angs->idt }}</td>
                             <td align="center">{{ $angs->rekening_kredit }}</td>
                             <td align="left">{{ $angs->rek_kredit->nama_akun }}</td>
                             <td align="right">&nbsp;</td>
@@ -150,7 +150,7 @@
                     <tr style="background: {{ $bg }};">
                         <td height="15" align="center">{{ $number }}.</td>
                         <td align="center">{{ Tanggal::tglIndo($trx->tgl_transaksi) }}</td>
-                        <td align="left">{{ $trx->idt }}</td>
+                        <td align="left" style="white-space: nowrap;">{{ $trx->idt }}</td>
                         <td align="center">{{ $trx->rekening_debit }}</td>
                         <td align="left">{{ $rek_debit }}</td>
                         <td align="right">{{ number_format(floatval($trx->jumlah), 2) }}</td>
@@ -164,7 +164,7 @@
                     <tr style="background: {{ $bg }};">
                         <td height="15" align="center">&nbsp;</td>
                         <td align="center">&nbsp;</td>
-                        <td align="left">{{ $trx->idt }}</td>
+                        <td align="left" style="white-space: nowrap;">{{ $trx->idt }}</td>
                         <td align="center">{{ $trx->rekening_kredit }}</td>
                         <td align="left">{{ $rek_kredit }}</td>
                         <td align="right">&nbsp;</td>
