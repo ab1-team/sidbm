@@ -17,6 +17,7 @@
             $kd_desa = [];
             $t_proposal = 0;
             $t_alokasi = 0;
+            $t_pemanfaat = 0;
         @endphp
 
         @if ($jpp->nama_jpp != 'SPP' && !$empty)
@@ -48,10 +49,11 @@
             <thead>
                 <tr style="background: rgb(230, 230, 230); font-weight: bold;">
                     <th class="t l b" width="5%" height="20">No</th>
-                    <th class="t l b" width="25%">Nama Desa</th>
-                    <th class="t l b" width="30%">Nama Kelompok</th>
-                    <th class="t l b" width="15%">Jumlah</th>
+                    <th class="t l b" width="20%">Nama Desa</th>
+                    <th class="t l b" width="25%">Nama Kelompok</th>
+                    <th class="t l b" width="10%">Jml Pemanfaat</th>
                     <th class="t l b" width="10%">Tgl Proposal</th>
+                    <th class="t l b" width="15%">Pengajuan</th>
                     <th class="t l b r" width="15%">Alokasi</th>
                 </tr>
             </thead>
@@ -67,15 +69,19 @@
                             @php
                                 $t_proposal += $j_proposal;
                                 $t_alokasi += $j_alokasi;
+                                $t_pemanfaat += $j_pemanfaat;
                             @endphp
                             <tr style="font-weight: bold;">
                                 <td class="t l b" align="left" colspan="3" height="20">
                                     Jumlah {{ $nama_desa }}
                                 </td>
                                 <td class="t l b" align="right">
-                                    {{ number_format($j_proposal, 2) }}
+                                    {{ number_format($j_pemanfaat) }}
                                 </td>
                                 <td class="t l b"></td>
+                                <td class="t l b" align="right">
+                                    {{ number_format($j_proposal, 2) }}
+                                </td>
                                 <td class="t l b r" align="right">
                                     {{ number_format($j_alokasi, 2) }}
                                 </td>
@@ -83,7 +89,7 @@
                         @endif
 
                         <tr style="font-weight: bold;">
-                            <td class="t l b r" colspan="6" align="left" height="15">
+                            <td class="t l b r" colspan="7" align="left" height="15">
                                 {{ $pinkel->kode_desa }}. {{ $pinkel->nama_desa }}
                             </td>
                         </tr>
@@ -92,6 +98,7 @@
                             $nomor = 1;
                             $j_proposal = 0;
                             $j_alokasi = 0;
+                            $j_pemanfaat = 0;
                             $section = $pinkel->kd_desa;
                             $nama_desa = $pinkel->sebutan_desa . ' ' . $pinkel->nama_desa;
                         @endphp
@@ -100,16 +107,18 @@
                     @php
                         $j_proposal += $pinkel->proposal;
                         $j_alokasi += $pinkel->alokasi;
+                        $j_pemanfaat += $pinkel->pinjaman_anggota_count;
                     @endphp
 
                     <tr>
                         <td class="t l b" align="center">{{ $nomor++ }}</td>
                         <td class="t l b" align="left">{{ $pinkel->sebutan_desa }} {{ $pinkel->nama_desa }}</td>
                         <td class="t l b" align="left">{{ $pinkel->nama_kelompok }}</td>
-                        <td class="t l b" align="right">{{ number_format($pinkel->proposal, 2) }}</td>
+                        <td class="t l b" align="center">{{ number_format($pinkel->pinjaman_anggota_count) }}</td>
                         <td class="t l b" align="center">
                             {{ $pinkel->tgl_proposal ? Tanggal::tglIndo($pinkel->tgl_proposal) : '-' }}
                         </td>
+                        <td class="t l b" align="right">{{ number_format($pinkel->proposal, 2) }}</td>
                         <td class="t l b r" align="right">{{ number_format($pinkel->alokasi, 2) }}</td>
                     </tr>
                 @endforeach
@@ -118,38 +127,45 @@
                     @php
                         $t_proposal += $j_proposal;
                         $t_alokasi += $j_alokasi;
+                        $t_pemanfaat += $j_pemanfaat;
                     @endphp
                     <tr style="font-weight: bold;">
                         <td class="t l b" align="left" colspan="3" height="20">
                             Jumlah {{ $nama_desa }}
                         </td>
                         <td class="t l b" align="right">
-                            {{ number_format($j_proposal, 2) }}
+                            {{ number_format($j_pemanfaat) }}
                         </td>
                         <td class="t l b"></td>
+                        <td class="t l b" align="right">
+                            {{ number_format($j_proposal, 2) }}
+                        </td>
                         <td class="t l b r" align="right">
                             {{ number_format($j_alokasi, 2) }}
                         </td>
                     </tr>
                     <tr>
-                        <td colspan="6" style="padding: 0px !important;">
+                        <td colspan="7" style="padding: 0px !important;">
                             <table class="p" border="0" width="100%" cellspacing="0" cellpadding="0"
                                 style=" table-layout: fixed;">
                                 <tr style="background: rgb(230, 230, 230); font-weight: bold;">
-                                    <td class="t l b" align="center" width="60%" height="15">
+                                    <td class="t l b" align="center" width="50%" height="15">
                                         J U M L A H
                                     </td>
-                                    <td class="t l b" width="20%" align="right">
+                                    <td class="t l b" width="10%" align="right">
+                                        {{ number_format($t_pemanfaat) }}
+                                    </td>
+                                    <td class="t l b" width="10%">&nbsp;</td>
+                                    <td class="t l b" width="15%" align="right">
                                         {{ number_format($t_proposal, 2) }}
                                     </td>
-                                    <td class="t l b" width="5%">&nbsp;</td>
                                     <td class="t l b r" width="15%" align="right">
                                         {{ number_format($t_alokasi, 2) }}
                                     </td>
                                 </tr>
 
                                 <tr>
-                                    <td colspan="4">
+                                    <td colspan="5">
                                         <div style="margin-top: 16px;"></div>
                                         {!! $tanda_tangan !!}
                                     </td>

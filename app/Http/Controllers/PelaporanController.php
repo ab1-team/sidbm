@@ -1475,6 +1475,7 @@ class PelaporanController extends Controller
                     ->join($tb_kel, $tb_kel.'.id', '=', $tb_pinkel.'.id_kel')
                     ->join('desa', $tb_kel.'.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
+                    ->withCount('pinjaman_anggota')
                     ->where($tb_pinkel.'.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
                             [$data['tb_pinkel'].'.status', 'P'],
