@@ -7,6 +7,10 @@
     $number = 1;
     $debit = 0;
     $kredit = 0;
+
+    // Kode akun untuk membedakan transaksi angsuran pokok dan jasa.
+    $kode_pokok = ['1.1.03.01', '1.1.03.02', '1.1.03.03'];
+    $kode_jasa = ['1.1.03.04', '1.1.03.05', '1.1.03.06', '4.1.01.01', '4.1.01.02', '4.1.01.03'];
 @endphp
 
 @extends('pelaporan.layout.base')
@@ -66,18 +70,27 @@
                 @if ($trx->idtp != '0')
                     @php
                         $jumlah_angs = 0;
-                    @endphp
+                        $idt_pokok = null;
+                        $idt_jasa = null;
 
-                    @foreach ($trx->angs as $angs)
-                        @php
+                        foreach ($trx->angs as $angs) {
                             $jumlah_angs += $angs->jumlah;
-                        @endphp
-                    @endforeach
+
+                            if (in_array($angs->rekening_kredit, $kode_pokok) && $idt_pokok === null) {
+                                $idt_pokok = $angs->idt;
+                            } elseif (in_array($angs->rekening_kredit, $kode_jasa) && $idt_jasa === null) {
+                                $idt_jasa = $angs->idt;
+                            }
+                        }
+
+                        // Ref ID angsuran: KD TRX Pokok - KD TRX Jasa
+                        $ref_angs = ($idt_pokok !== null && $idt_jasa !== null) ? $idt_pokok.'-'.$idt_jasa : null;
+                    @endphp
 
                     <tr style="background: {{ $bg }};">
                         <td height="15" align="center">{{ $number }}.</td>
                         <td align="center">{{ Tanggal::tglIndo($trx->tgl_transaksi) }}</td>
-                        <td align="left">{{ $trx->idtp }}.0</td>
+                        <td align="left">{{ $ref_angs ?? $trx->idtp.'.0' }}</td>
                         <td align="center">{{ $trx->rekening_debit }}</td>
                         <td align="left">{{ $trx->rek_debit->nama_akun }}</td>
                         <td align="right">{{ number_format($jumlah_angs, 2) }}</td>
@@ -93,7 +106,7 @@
                         <tr style="background: {{ $bg }};">
                             <td height="15" align="center">&nbsp;</td>
                             <td align="center">&nbsp;</td>
-                            <td align="left">{{ $trx->idtp }}.{{ $angs->idt }}</td>
+                            <td align="left">{{ $ref_angs ?? $trx->idtp.'.'.$angs->idt }}</td>
                             <td align="center">{{ $angs->rekening_kredit }}</td>
                             <td align="left">{{ $angs->rek_kredit->nama_akun }}</td>
                             <td align="right">&nbsp;</td>
