@@ -75,7 +75,7 @@
                                 <td class="t l b" align="left" colspan="3" height="20">
                                     Jumlah {{ $nama_desa }}
                                 </td>
-                                <td class="t l b" align="right">
+                                <td class="t l b" align="center">
                                     {{ number_format($j_pemanfaat) }}
                                 </td>
                                 <td class="t l b"></td>
@@ -113,7 +113,7 @@
                     <tr>
                         <td class="t l b" align="center">{{ $nomor++ }}</td>
                         <td class="t l b" align="left">{{ $pinkel->sebutan_desa }} {{ $pinkel->nama_desa }}</td>
-                        <td class="t l b" align="left">{{ $pinkel->nama_kelompok }}</td>
+                        <td class="t l b" align="left">{{ $pinkel->nama_kelompok }} - {{ $pinkel->id }}</td>
                         <td class="t l b" align="center">{{ number_format($pinkel->pinjaman_anggota_count) }}</td>
                         <td class="t l b" align="center">
                             {{ $pinkel->tgl_proposal ? Tanggal::tglIndo($pinkel->tgl_proposal) : '-' }}
@@ -133,7 +133,7 @@
                         <td class="t l b" align="left" colspan="3" height="20">
                             Jumlah {{ $nama_desa }}
                         </td>
-                        <td class="t l b" align="right">
+                        <td class="t l b" align="center">
                             {{ number_format($j_pemanfaat) }}
                         </td>
                         <td class="t l b"></td>
@@ -152,7 +152,7 @@
                                     <td class="t l b" align="center" width="50%" height="15">
                                         J U M L A H
                                     </td>
-                                    <td class="t l b" width="10%" align="right">
+                                    <td class="t l b" width="10%" align="center">
                                         {{ number_format($t_pemanfaat) }}
                                     </td>
                                     <td class="t l b" width="10%">&nbsp;</td>
