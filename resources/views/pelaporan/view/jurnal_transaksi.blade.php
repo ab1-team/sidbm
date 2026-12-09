@@ -83,8 +83,17 @@
                             }
                         }
 
-                        // Ref ID angsuran: KD TRX Pokok - KD TRX Jasa
-                        $ref_angs = ($idt_pokok !== null && $idt_jasa !== null) ? $idt_pokok.'-'.$idt_jasa : null;
+                        // Ref ID angsuran: KD TRX Pokok - KD TRX Jasa.
+                        // Bila hanya salah satu yang ada (mis. pokok saja), tampilkan kode itu saja.
+                        if ($idt_pokok !== null && $idt_jasa !== null) {
+                            $ref_angs = $idt_pokok.'-'.$idt_jasa;
+                        } elseif ($idt_pokok !== null) {
+                            $ref_angs = (string) $idt_pokok;
+                        } elseif ($idt_jasa !== null) {
+                            $ref_angs = (string) $idt_jasa;
+                        } else {
+                            $ref_angs = null;
+                        }
                     @endphp
 
                     <tr style="background: {{ $bg }};">
