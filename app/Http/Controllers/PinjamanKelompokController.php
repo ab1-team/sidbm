@@ -1221,16 +1221,24 @@ class PinjamanKelompokController extends Controller
 
     public function rescedule(Request $request)
     {
-        $id = $request->id;
-        $tgl_resceduling = Tanggal::tglNasional($request->tgl_resceduling);
-        $pengajuan = $request->_pengajuan;
-        $sis_pokok = $request->sistem_angsuran_pokok;
-        $sis_jasa = $request->sistem_angsuran_jasa;
-        $jangka = $request->jangka;
-        $pros_jasa = $request->pros_jasa;
+        DB::beginTransaction();
 
-        $last_idtp = Transaksi::where('idtp', '!=', '0')->max('idtp');
-        $pinkel = PinjamanKelompok::where('id', $id)->with([
+        try {
+            $id = $request->id;
+            $tgl_resceduling = Tanggal::tglNasional($request->tgl_resceduling);
+            $pengajuan = $request->_pengajuan;
+            $sis_pokok = $request->sistem_angsuran_pokok;
+            $sis_jasa = $request->sistem_angsuran_jasa;
+            $jangka = $request->jangka;
+            $pros_jasa = $request->pros_jasa;
+
+            // idtp transaksi baru tidak boleh bentrok dengan id real_angsuran
+            // (real_angsuran.id memakai idtp, bukan auto increment).
+            $last_idtp = max(
+                (int) Transaksi::where('idtp', '!=', '0')->max('idtp'),
+                (int) RealAngsuran::max('id')
+            );
+            $pinkel = PinjamanKelompok::where('id', $id)->with([
             'kelompok',
             'sis_pokok',
             'sis_jasa',
@@ -1248,6 +1256,16 @@ class PinjamanKelompokController extends Controller
                 ]);
             },
         ])->withCount('pinjaman_anggota')->first();
+
+        $pinjaman_anggota_lama = PinjamanAnggota::where([
+            ['id_pinkel', $id],
+            ['status', 'A'],
+        ])->get();
+
+        $pinjaman_ke = PinjamanKelompok::where([
+            ['id_kel', $pinkel->id_kel],
+            ['tgl_proposal', '<=', $tgl_resceduling],
+        ])->count() + 1;
 
         $sum_pokok = 0;
         $sum_jasa = 0;
@@ -1309,17 +1327,18 @@ class PinjamanKelompokController extends Controller
             'user_id' => auth()->user()->id,
         ]);
 
-        $update_pinj_a = PinjamanAnggota::where([
-            ['id_pinkel', $id],
-            ['status', 'A'],
-        ])->update([
-            'tgl_lunas' => $tgl_resceduling,
-            'status' => 'R',
-            'lu' => date('Y-m-d H:i:s'),
-            'user_id' => auth()->user()->id,
-        ]);
+        $update_pinj_a = 0;
+        if ($pinjaman_anggota_lama->isNotEmpty()) {
+            $update_pinj_a = PinjamanAnggota::whereIn('id', $pinjaman_anggota_lama->pluck('id'))->update([
+                'tgl_lunas' => $tgl_resceduling,
+                'status' => 'R',
+                'lu' => date('Y-m-d H:i:s'),
+                'user_id' => auth()->user()->id,
+            ]);
+        }
 
         $pinjaman = PinjamanKelompok::create([
+            'pinjaman_ke' => $pinjaman_ke,
             'id_kel' => $pinkel->id_kel,
             'jenis_pp' => $pinkel->jenis_pp,
             'tgl_proposal' => $tgl_resceduling,
@@ -1344,6 +1363,7 @@ class PinjamanKelompokController extends Controller
             'lu' => date('Y-m-d H:i:s'),
             'user_id' => auth()->user()->id,
             'struktur_kelompok' => $pinkel->struktur_kelompok,
+            'pembulatan' => $pinkel->pembulatan,
         ]);
 
         $trx_cair = Transaksi::create([
@@ -1395,11 +1415,84 @@ class PinjamanKelompokController extends Controller
 
         RealAngsuran::insert($real_angsuran);
 
+        // Bentuk ulang pinjaman anggota untuk pinjaman baru (status A).
+        // Sebelumnya blok ini ada, lalu terhapus sehingga pinjaman baru
+        // terbentuk tanpa pinjaman anggota.
+        $jumlah_anggota = $pinjaman_anggota_lama->count();
+        if ($jumlah_anggota > 0) {
+            $total_alokasi = (int) $pengajuan;
+            $alokasi_per_anggota = intdiv($total_alokasi, $jumlah_anggota);
+            $sisa_alokasi = $total_alokasi - ($alokasi_per_anggota * $jumlah_anggota);
+
+            $baris_pinjaman_anggota = [];
+            foreach ($pinjaman_anggota_lama as $index => $pa) {
+                $alokasi_anggota = $alokasi_per_anggota;
+                if ($index === $jumlah_anggota - 1) {
+                    $alokasi_anggota += $sisa_alokasi;
+                }
+
+                $baris_pinjaman_anggota[] = [
+                    'jenis_pinjaman' => $pa->jenis_pinjaman,
+                    'id_kel' => $pa->id_kel,
+                    'id_pinkel' => $pinjaman->id,
+                    'jenis_pp' => $pa->jenis_pp,
+                    'nia' => $pa->nia,
+                    'tgl_proposal' => $tgl_resceduling,
+                    'tgl_verifikasi' => $tgl_resceduling,
+                    'tgl_dana' => $tgl_resceduling,
+                    'tgl_tunggu' => $tgl_resceduling,
+                    'tgl_cair' => $tgl_resceduling,
+                    'tgl_lunas' => $tgl_resceduling,
+                    'proposal' => (string) $alokasi_anggota,
+                    'verifikasi' => (string) $alokasi_anggota,
+                    'alokasi' => (string) $alokasi_anggota,
+                    'kom_pokok' => $pa->kom_pokok,
+                    'kom_jasa' => $pa->kom_jasa,
+                    'spk_no' => $pinjaman->spk_no,
+                    'sumber' => $pa->sumber,
+                    'pros_jasa' => $pros_jasa,
+                    'jenis_jasa' => $pinjaman->jenis_jasa,
+                    'jangka' => $jangka,
+                    'sistem_angsuran' => $sis_pokok,
+                    'sa_jasa' => $sis_jasa,
+                    'status' => 'A',
+                    'catatan_verifikasi' => $pinjaman->catatan_verifikasi,
+                    'pembulatan' => $pa->pembulatan ?? $pinjaman->pembulatan,
+                    'lu' => $pinjaman->lu,
+                    'user_id' => $pinjaman->user_id,
+                ];
+            }
+
+            PinjamanAnggota::insert($baris_pinjaman_anggota);
+        }
+
+        // Simpan jadwal angsuran pinjaman baru dalam transaksi yang sama,
+        // supaya pinjaman baru tidak pernah tertinggal tanpa rencana angsuran.
+        $generateService = new \App\Services\GenerateService();
+        $generateService->generateByLoan($pinjaman);
+
+        DB::commit();
+
         return response()->json([
             'success' => true,
             'status' => 'A',
             'id' => $pinjaman->id,
+            'msg' => 'Rescheduling pinjaman berhasil. Pinjaman baru Loan ID. '.$pinjaman->id,
         ]);
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            report($e);
+
+            $msg = 'Rescheduling gagal diproses.';
+            if (config('app.debug')) {
+                $msg .= ' '.$e->getMessage();
+            }
+
+            return response()->json([
+                'success' => false,
+                'msg' => $msg,
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
     }
 
     public function hapus(Request $request)
@@ -3018,6 +3111,8 @@ class PinjamanKelompokController extends Controller
 
     public function generate($id_pinj, $pinkel = null)
     {
+        $isRouteCall = $pinkel == null;
+
         if ($pinkel == null) {
             $pinkel = PinjamanKelompok::where('id', $id_pinj)->with([
                 'kelompok',
@@ -3032,11 +3127,20 @@ class PinjamanKelompokController extends Controller
         }
 
         $generateService = new \App\Services\GenerateService();
+
+        if ($isRouteCall && request()->get('save')) {
+            // Dipakai oleh alur rescheduling: jadwal pinjaman baru harus
+            // benar-benar disimpan, bukan hanya dipreview.
+            $generateService->generateByLoan($pinkel);
+        }
+
         $res = $generateService->preview($pinkel);
 
         return response()->json([
             'success' => true,
-            'msg' => 'Rencana angsuran berhasil di generate',
+            'msg' => ($isRouteCall && request()->get('save'))
+                ? 'Rencana angsuran berhasil dibuat'
+                : 'Rencana angsuran berhasil di generate',
             'rencana' => $res['rencana'],
             'rencana_angsuran' => $res['rencana'],
             'rencana_angsuran_anggota' => $res['rencana_anggota'] ?? [],

@@ -1363,7 +1363,7 @@
             })
 
             if (spk) {
-                var loading = Swal.fire({
+                Swal.fire({
                     title: "Mohon Menunggu..",
                     timerProgressBar: true,
                     allowOutsideClick: false,
@@ -1375,24 +1375,25 @@
                 var form = $('#formRescedule')
                 $.ajax({
                     type: 'POST',
-                    url: form.attr('action') + '?spk=' + spk,
+                    url: form.attr('action') + '?spk=' + encodeURIComponent(spk),
                     data: form.serialize(),
                     success: function(result) {
-                        if (result.success) {
-                            loading.close()
-
-                            var id = result.id
-                            $.get('/perguliran/generate/' + result.id + '?status=' + result.status +
-                                '&save=true',
-                                function(res) {
-                                    if (res.success) {
-                                        Swal.fire('Berhasil', result.msg, 'success').then(
-                                            () => {
-                                                window.location.href = '/detail/' + id
-                                            })
-                                    }
-                                })
+                        if (!result.success) {
+                            Swal.close()
+                            Swal.fire('Gagal', result.msg || 'Rescheduling gagal diproses', 'error')
+                            return
                         }
+
+                        Swal.close()
+                        Swal.fire('Berhasil', result.msg, 'success').then(() => {
+                            window.location.href = '/detail/' + result.id
+                        })
+                    },
+                    error: function(xhr) {
+                        Swal.close()
+                        var msg = (xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg :
+                            'Rescheduling gagal diproses'
+                        Swal.fire('Gagal', msg, 'error')
                     }
                 })
             }
