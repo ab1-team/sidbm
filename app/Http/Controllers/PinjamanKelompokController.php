@@ -1415,56 +1415,16 @@ class PinjamanKelompokController extends Controller
 
         RealAngsuran::insert($real_angsuran);
 
-        // Bentuk ulang pinjaman anggota untuk pinjaman baru (status A).
-        // Sebelumnya blok ini ada, lalu terhapus sehingga pinjaman baru
-        // terbentuk tanpa pinjaman anggota.
-        $jumlah_anggota = $pinjaman_anggota_lama->count();
-        if ($jumlah_anggota > 0) {
-            $total_alokasi = (int) $pengajuan;
-            $alokasi_per_anggota = intdiv($total_alokasi, $jumlah_anggota);
-            $sisa_alokasi = $total_alokasi - ($alokasi_per_anggota * $jumlah_anggota);
-
-            $baris_pinjaman_anggota = [];
-            foreach ($pinjaman_anggota_lama as $index => $pa) {
-                $alokasi_anggota = $alokasi_per_anggota;
-                if ($index === $jumlah_anggota - 1) {
-                    $alokasi_anggota += $sisa_alokasi;
-                }
-
-                $baris_pinjaman_anggota[] = [
-                    'jenis_pinjaman' => $pa->jenis_pinjaman,
-                    'id_kel' => $pa->id_kel,
-                    'id_pinkel' => $pinjaman->id,
-                    'jenis_pp' => $pa->jenis_pp,
-                    'nia' => $pa->nia,
-                    'tgl_proposal' => $tgl_resceduling,
-                    'tgl_verifikasi' => $tgl_resceduling,
-                    'tgl_dana' => $tgl_resceduling,
-                    'tgl_tunggu' => $tgl_resceduling,
-                    'tgl_cair' => $tgl_resceduling,
-                    'tgl_lunas' => $tgl_resceduling,
-                    'proposal' => (string) $alokasi_anggota,
-                    'verifikasi' => (string) $alokasi_anggota,
-                    'alokasi' => (string) $alokasi_anggota,
-                    'kom_pokok' => $pa->kom_pokok,
-                    'kom_jasa' => $pa->kom_jasa,
-                    'spk_no' => $pinjaman->spk_no,
-                    'sumber' => $pa->sumber,
-                    'pros_jasa' => $pros_jasa,
-                    'jenis_jasa' => $pinjaman->jenis_jasa,
-                    'jangka' => $jangka,
-                    'sistem_angsuran' => $sis_pokok,
-                    'sa_jasa' => $sis_jasa,
-                    'status' => 'A',
-                    'catatan_verifikasi' => $pinjaman->catatan_verifikasi,
-                    'pembulatan' => $pa->pembulatan ?? $pinjaman->pembulatan,
-                    'lu' => $pinjaman->lu,
-                    'user_id' => $pinjaman->user_id,
-                ];
-            }
-
-            PinjamanAnggota::insert($baris_pinjaman_anggota);
-        }
+        // Pinjaman anggota (pemanfaat) SENGAJA tidak dibawa ke pinjaman baru.
+        // Setelah rescheduling, pinjaman baru berdiri di level kelompok saja;
+        // anggota pemanfaat lama tetap tercatat pada pinjaman lama (status R)
+        // sebagai riwayat. Jangan menambahkan kembali blok yang meng-insert
+        // PinjamanAnggota untuk $pinjaman->id di sini — kebutuhan bisnis
+        // menetapkan pemanfaat tidak ikut pada pinjaman hasil rescheduling.
+        //
+        // Konsekuensi yang sudah diperhitungkan: GenerateService::preview()
+        // membaca count($pinkel->pinjaman_anggota) == 0 sehingga memakai
+        // buildRencanaV2() (alokasi kelompok), bukan jalur per-anggota.
 
         // Simpan jadwal angsuran pinjaman baru dalam transaksi yang sama,
         // supaya pinjaman baru tidak pernah tertinggal tanpa rencana angsuran.
