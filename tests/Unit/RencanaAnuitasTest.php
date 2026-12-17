@@ -127,15 +127,16 @@ class RencanaAnuitasTest extends TestCase
     }
 
     /**
-     * Kasus produksi loan 1364: pokok 8-bulanan (sistem_angsuran = 8) tetapi
-     * jasa BULANAN (sa_jasa = 1). Pokok menumpuk di bulan ke-8; jasa tetap
-     * muncul setiap bulan sesuai jadwal anuitas.
+     * Loan 1364 / 7593: pokok 8-bulanan (sistem_angsuran = 8) tetapi jasa
+     * BULANAN (sa_jasa = 1). Pokok menumpuk di bulan ke-8; karena saldo pokok
+     * TIDAK turun sampai pokok dibayar, jasa bulanan = saldo penuh x i, bukan
+     * jasa anuitas menurun ala cicilan bulanan.
      */
     public function test_anuitas_pokok_8_bulanan_jasa_tetap_bulanan(): void
     {
         $alokasi = 250000000;
         $jangka = 8;
-        $pros = 8;
+        $pros = 8;   // 8% / 8 bulan = 1% per bulan
 
         $pinkel = $this->pinkel($jangka, '3', $pros);
         $ang_p = $this->sistem(8, $jangka, 8);   // master id 8 = "8 Bulan"
@@ -143,20 +144,19 @@ class RencanaAnuitasTest extends TestCase
 
         // Loan 1364 memakai pembulatan -500 (pembulatan ke bawah 500).
         $ra = $this->call('rencana_angsuran', [$pinkel, $ang_p, $ang_j, $alokasi, '-500']);
-        $bulanan = Keuangan::jadwalAnuitas($alokasi, $pros, $jangka, '-500');
 
         $this->assertSame(range(1, 8), array_keys($ra['pokok']), 'baris tetap ada tiap bulan');
         $this->assertCount(1, array_filter($ra['pokok']), 'pokok hanya dibayar sekali');
         $this->assertSame($alokasi, (int) $ra['pokok'][8], 'pokok sekali bayar = alokasi');
 
-        // Jasa TIDAK dikelompokkan karena sa_jasa = 1 (bulanan).
+        // Saldo tetap penuh sampai bulan ke-8 → jasa tiap bulan = 250jt x 1%.
         for ($i = 1; $i <= $jangka; $i++) {
-            $this->assertEqualsWithDelta($bulanan['jasa'][$i], (float) $ra['jasa'][$i], 1, "jasa bulan {$i} ikut jadwal bulanan");
+            $this->assertEqualsWithDelta(2500000, (float) $ra['jasa'][$i], 1, "jasa bulan {$i} = saldo x i");
         }
         for ($i = 1; $i <= 7; $i++) {
             $this->assertSame(0, (int) $ra['pokok'][$i], "bulan {$i} tanpa pokok");
         }
-        $this->assertEqualsWithDelta(11376000, (float) array_sum($ra['jasa']), 1, 'total jasa tetap 11.376.000');
+        $this->assertEqualsWithDelta(20000000, (float) array_sum($ra['jasa']), 1, 'total jasa = 8% x 250jt');
     }
 
     /**
@@ -173,15 +173,19 @@ class RencanaAnuitasTest extends TestCase
         $ang_j = $this->sistem(8, $jangka, 8);
 
         $ra = $this->call('rencana_angsuran', [$pinkel, $ang_p, $ang_j, $alokasi, '500']);
-        $bulanan = Keuangan::jadwalAnuitas($alokasi, $pros, $jangka, '500');
 
         $this->assertSame(range(1, 8), array_keys($ra['pokok']));
         $this->assertCount(1, array_filter($ra['pokok']), 'pokok hanya di bulan 8');
         $this->assertCount(1, array_filter($ra['jasa']), 'jasa hanya di bulan 8');
         $this->assertSame($alokasi, (int) $ra['pokok'][8]);
-        $this->assertEqualsWithDelta(array_sum($bulanan['jasa']), (float) $ra['jasa'][8], 1, 'jasa 8-bulanan = total');
+        $this->assertEqualsWithDelta(20000000, (float) $ra['jasa'][8], 1, 'jasa 8-bulanan = 8% x 250jt');
     }
 
+    /**
+     * Interval 3 bulan, jangka 12: anuitas dihitung per PERIODE (4 periode),
+     * saldo pokok hanya turun tiap 3 bulan → total jasa = Σ akrual bulanan
+     * atas saldo berjalan (685.500), bukan total anuitas bulanan (593.500).
+     */
     public function test_anuitas_interval_3_jangka_12_empat_periode(): void
     {
         $alokasi = 9000000;
@@ -193,19 +197,52 @@ class RencanaAnuitasTest extends TestCase
         $ang_j = $this->sistem(2, $jangka, 3);
 
         $ra = $this->call('rencana_angsuran', [$pinkel, $ang_p, $ang_j, $alokasi, '500']);
-        $bulanan = Keuangan::jadwalAnuitas($alokasi, $pros, $jangka, '500');
 
         $this->assertSame(range(1, 12), array_keys($ra['pokok']), 'baris tetap ada tiap bulan');
         $this->assertSame($alokasi, (int) array_sum($ra['pokok']), 'Σ pokok = alokasi');
-        $this->assertEqualsWithDelta(array_sum($bulanan['jasa']), (float) array_sum($ra['jasa']), 1, 'total jasa = anuitas bulanan');
+        $this->assertEqualsWithDelta(685500, (float) array_sum($ra['jasa']), 1, 'total jasa = akrual bulanan atas saldo per periode');
         foreach ([3, 6, 9, 12] as $bulan) {
             $this->assertGreaterThan(0, (int) $ra['pokok'][$bulan], "pokok dibayar di bulan {$bulan}");
             $this->assertGreaterThan(0, (int) $ra['jasa'][$bulan], "jasa dibayar di bulan {$bulan}");
         }
+        // Total bayar tiap periode (pokok + jasa terkumpul) tetap.
+        $this->assertEqualsWithDelta(2421000, $ra['pokok'][3] + $ra['jasa'][3], 1, 'angsuran periode 1 tetap');
+        $this->assertEqualsWithDelta(2421000, $ra['pokok'][6] + $ra['jasa'][6], 1, 'angsuran periode 2 tetap');
         foreach ([1, 2, 4, 5, 7, 8, 10, 11] as $bulan) {
             $this->assertSame(0, (int) $ra['pokok'][$bulan], "bulan {$bulan} tanpa pokok");
             $this->assertSame(0, (int) $ra['jasa'][$bulan], "bulan {$bulan} tanpa jasa");
         }
+    }
+
+    /**
+     * Regresi komplain produksi Busungbiu (lokasi 73) loan 7593:
+     * alokasi 35.000.000, pros_jasa 48, jangka 24, sistem_angsuran 22
+     * (24 bulan = pokok sekali bayar di akhir), sa_jasa 1 (jasa bulanan).
+     * Total jasa = 48% x 35jt = 16.800.000 → 700.000/bulan, pokok 35jt di
+     * bulan ke-24. Jadwal lama memberi jasa menurun 700.000 → 37.000
+     * (total 9.423.000) karena memakai anuitas amortisasi bulanan.
+     */
+    public function test_anuitas_akhir_periode_busungbiu_7593(): void
+    {
+        $alokasi = 35000000;
+        $jangka = 24;
+        $pros = 48;
+
+        $pinkel = $this->pinkel($jangka, '3', $pros);
+        // sistem_angsuran = 22 → sistem=24; sa_jasa = 1 → sistem=1
+        $ang_p = $this->call('sistem', [22, $jangka, 24]);
+        $ang_j = $this->call('sistem', [1, $jangka, 1]);
+
+        $ra = $this->call('rencana_angsuran', [$pinkel, $ang_p, $ang_j, $alokasi, '+1000']);
+
+        for ($i = 1; $i <= $jangka; $i++) {
+            $this->assertEqualsWithDelta(700000, (float) $ra['jasa'][$i], 1, "jasa bulan {$i} = 35jt x 2%");
+            if ($i < $jangka) {
+                $this->assertSame(0, (int) $ra['pokok'][$i], "bulan {$i} tanpa pokok");
+            }
+        }
+        $this->assertSame($alokasi, (int) $ra['pokok'][$jangka], 'pokok dibayar penuh di bulan ke-24');
+        $this->assertEqualsWithDelta(16800000, (float) array_sum($ra['jasa']), 1, 'total jasa = 48% x 35jt');
     }
 
 

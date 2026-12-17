@@ -361,6 +361,10 @@ class GenerateService
             'pros_jasa' => $pinkel->pros_jasa,
             'jangka' => $pinkel->jangka,
             'jenis_jasa' => $pinkel->jenis_jasa,
+            'sistem_angsuran' => $pinkel->sistem_angsuran,
+            'sa_jasa' => $pinkel->sa_jasa,
+            'sis_pokok' => $pinkel->sis_pokok,
+            'sis_jasa' => $pinkel->sis_jasa,
         ], $pembulatan);
 
         $rencana_anggota = [];
@@ -524,6 +528,10 @@ class GenerateService
             'pros_jasa' => $pinkel->pros_jasa,
             'jangka' => $pinkel->jangka,
             'jenis_jasa' => $pinkel->jenis_jasa,
+            'sistem_angsuran' => $pinkel->sistem_angsuran,
+            'sa_jasa' => $pinkel->sa_jasa,
+            'sis_pokok' => $pinkel->sis_pokok,
+            'sis_jasa' => $pinkel->sis_jasa,
         ], Keuangan::pembulatanPinjaman($pinkel));
 
         ksort($data_rencana);
@@ -713,25 +721,23 @@ class GenerateService
         // Sumber tunggal matematikanya ada di Keuangan::jadwalAnuitas() agar
         // jadwal, saldo jasa, dan laporan memakai angka yang sama.
         if ((string) $pinkel->jenis_jasa === '3') {
-            $jadwal = Keuangan::jadwalAnuitas(
+            // Interval-N + grace DIKIRIM ke jadwalAnuitas() agar matematika
+            // anuitas dihitung per PERIODE POKOK (bukan per bulan lalu
+            // dikelompokkan). Bunga tetap diakrualkan tiap bulan dari saldo
+            // pokok yang belum turun sampai cicilan pokok dibayar.
+            $interval_p = max(1, (int) ($ang_pokok['sistem'] ?? 1));
+            $interval_j = max(1, (int) ($ang_jasa['sistem'] ?? 1));
+            $grace_p = max(0, (int) ($ang_pokok['mulai_angsuran'] ?? 0));
+
+            return Keuangan::jadwalAnuitas(
                 $alokasi,
                 $pros_jasa_override ?? $pinkel->pros_jasa,
                 (int) $pinkel->jangka,
-                $pembulatan
+                $pembulatan,
+                $interval_p,
+                $interval_j,
+                $grace_p
             );
-
-            // Sistem interval-N (master "8 Bulan" dst.): pembayaran dilakukan
-            // sekali per N bulan, dan interval POKOK vs JASA bisa berbeda
-            // (mis. pokok 8-bulanan + jasa bulanan). Matematika anuitas tetap
-            // dihitung per bulan, lalu masing-masing nilai dikelompokkan ke
-            // bulan kelipatan intervalnya. Bulan lain tetap ada sebagai 0.
-            $interval_p = max(1, (int) ($ang_pokok['sistem'] ?? 1));
-            $interval_j = max(1, (int) ($ang_jasa['sistem'] ?? 1));
-            if ($interval_p > 1 || $interval_j > 1) {
-                $jadwal = Keuangan::gabungInterval($jadwal, $interval_p, $interval_j, (int) $pinkel->jangka);
-            }
-
-            return $jadwal;
         }
 
         $rencana = ['pokok' => [], 'jasa' => []];

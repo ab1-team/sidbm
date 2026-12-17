@@ -116,8 +116,8 @@ class RencanaIntervalNTest extends TestCase
 
     public function test_sistem_8_jangka_8_anuitas_pembayaran_hanya_di_bulan_ke8(): void
     {
-        // jenis_jasa=3 (anuitas): total jasa tetap hasil anuitas bulanan,
-        // tetapi seluruhnya dibayar di bulan kelipatan interval.
+        // jenis_jasa=3 (anuitas) dengan interval pokok 8 dan jasa 8: satu
+        // periode → pokok = alokasi, jasa = 12% x 50jt = 6jt di bulan ke-8.
         $rows = $this->baris(8, 8, 8, 50000000, '2026-11-19', '3', 12.0, 8, 8);
 
         $this->assertCount(8, $rows, 'anuitas interval 8 tetap 8 baris bulanan');
@@ -128,15 +128,15 @@ class RencanaIntervalNTest extends TestCase
             $this->assertSame(0.0, (float) $rows[$i]['wajib_jasa'], 'bulan ke-'.($i + 1).' tanpa jasa');
         }
 
-        $bulanan = \App\Utils\Keuangan::jadwalAnuitas(50000000, 12.0, 8, '500');
         $this->assertSame(50000000.0, (float) $rows[7]['wajib_pokok']);
-        $this->assertEqualsWithDelta(array_sum($bulanan['jasa']), (float) $rows[7]['wajib_jasa'], 1.0, 'jasa = total anuitas bulanan');
+        $this->assertEqualsWithDelta(6000000.0, (float) $rows[7]['wajib_jasa'], 1.0, 'jasa = 12% x 50jt');
     }
 
     public function test_sistem_8_jangka_8_anuitas_jasa_bulanan_tetap_bulanan(): void
     {
         // Loan 1364: pokok 8-bulanan, jasa 1-bulanan. Pokok hanya di bulan 8,
-        // jasa tetap muncul tiap bulan.
+        // jasa tiap bulan = saldo penuh x i (saldo belum turun sampai pokok
+        // dibayar) → 50jt x 1,5% = 750.000/bulan.
         $rows = $this->baris(8, 8, 1, 50000000, '2026-11-19', '3', 12.0, 8, 1);
 
         $this->assertCount(8, $rows);
@@ -144,12 +144,11 @@ class RencanaIntervalNTest extends TestCase
         $this->assertCount(1, $pokokNonNol, 'pokok hanya di satu baris');
         $this->assertSame('2027-07-19', $pokokNonNol[0]['jatuh_tempo']);
 
-        $bulanan = \App\Utils\Keuangan::jadwalAnuitas(50000000, 12.0, 8, '500');
         foreach ($rows as $i => $r) {
             $this->assertGreaterThan(0, (float) $r['wajib_jasa'], 'jasa bulan ke-'.($i + 1).' harus terisi');
-            $this->assertEqualsWithDelta($bulanan['jasa'][$i + 1], (float) $r['wajib_jasa'], 1.0);
+            $this->assertEqualsWithDelta(750000.0, (float) $r['wajib_jasa'], 1.0, 'jasa bulan ke-'.($i + 1).' = saldo x 1,5%');
         }
-        $this->assertEqualsWithDelta(array_sum($bulanan['jasa']), (float) array_sum(array_column($rows, 'wajib_jasa')), 1.0);
+        $this->assertEqualsWithDelta(6000000.0, (float) array_sum(array_column($rows, 'wajib_jasa')), 1.0);
     }
 
     public function test_sistem_8_jangka_8_dengan_jasa_bulanan(): void

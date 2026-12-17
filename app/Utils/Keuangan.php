@@ -13,67 +13,143 @@ use Session;
 
 class Keuangan
 {
+    /** Peta id master sistem_angsuran → masa tunda (grace) dalam bulan. */
+    public const SISTEM_GRACE = [11 => 24, 14 => 3, 26 => 6, 15 => 2, 25 => 1, 20 => 12];
+
     /**
-     * Jadwal ANUITAS (jenis_jasa = 3): angsuran total (pokok + jasa) TETAP,
-     * jasa menurun mengikuti saldo pokok, pokok naik.
+     * Interval (kolom `sistem`) + grace dari master sistem_angsuran sebuah
+     * pinjaman. Membaca relasi `sis_pokok`/`sis_jasa` bila sudah dimuat, atau
+     * query master berdasarkan id. Tanpa DB (test murni) jatuh ke interval 1.
      *
-     * Konvensi legacy yang dipertahankan (paritas `/root/workspace/lkm`):
-     *   - `pros_jasa` adalah persentase TOTAL sepanjang tenor, bukan per bulan.
-     *     Suku bunga periodik i = (pros_jasa / 100) / jangka.
-     *   - PMT = alokasi * i / (1 - (1+i)^-n), dibulatkan lewat pembulatan().
-     *   - Jasa periode ke-k = pembulatan(saldo_pokok_awal * i).
-     *   - Pokok periode terakhir = sisa saldo (amortisasi penutup) sehingga
-     *     Σ pokok == alokasi PERSIS.
-     *   - Interval `sistem_angsuran` TIDAK mengubah matematika anuitas:
-     *     jadwal tetap dipecah per bulan sebanyak $jangka periode. Pengelompokan
-     *     pembayaran tiap N bulan (sistem 8-bulanan dst.) dilakukan pemanggil
-     *     (GenerateService) dengan menjumlahkan nilai bulanan ke bulan kelipatan
-     *     interval, sehingga total jasa tetap sama dengan jadwal bulanan.
-     *
-     * Method ini adalah SATU-SATUNYA sumber matematika anuitas. GenerateService
-     * (jadwal), totalJasaPinjaman() (saldo jasa), dan laporan wajib memanggilnya
-     * agar tidak ada dua rumus yang bisa berbeda.
-     *
-     * @return array{pokok: array<int,float|int>, jasa: array<int,float|int>, angsuran: float|int, total_jasa: float}
+     * @return array{0:int,1:int} [interval, grace]
      */
-    public static function jadwalAnuitas($alokasi, $pros_jasa, int $jangka, $pembulatan = '500'): array
+    public static function intervalPinjaman($pinjaman, string $kolom): array
     {
-        $alokasi = (float) $alokasi;
-        $jangka = max(1, $jangka);
+        $relasi = $kolom === 'sistem_angsuran' ? 'sis_pokok' : 'sis_jasa';
+        $id = (int) ($pinjaman->{$kolom} ?? 0);
+        $row = null;
 
-        // i = (pros_jasa/100) / jangka ; pros_jasa legacy = total sepanjang tenor
-        $i = ((float) $pros_jasa / 100) / $jangka;
-
-        if ($i > 0) {
-            $pmt = ($alokasi * $i) / (1 - (1 + $i) ** (-$jangka));
-        } else {
-            $pmt = $alokasi / $jangka;
+        // Eloquent: pakai relasi HANYA bila sudah dimuat (menghindari N+1 di
+        // laporan yang memanggil totalJasaPinjaman per baris pinjaman).
+        if (is_object($pinjaman) && method_exists($pinjaman, 'relationLoaded')) {
+            if ($pinjaman->relationLoaded($relasi)) {
+                $row = $pinjaman->{$relasi};
+            }
+        } elseif (isset($pinjaman->{$relasi})) {
+            $row = $pinjaman->{$relasi};
         }
-        $angsuran = (float) self::pembulatan($pmt, (string) $pembulatan);
 
-        $pokok = [];
-        $jasa = [];
-        $sisa = $alokasi;
+        $interval = 1;
+        if ($row && isset($row->sistem)) {
+            $interval = max(1, (int) $row->sistem);
+        } elseif ($id > 0) {
+            $interval = self::sistemInterval($id);
+        }
 
-        for ($k = 1; $k <= $jangka; $k++) {
-            $jasa[$k] = (float) self::pembulatan($sisa * $i, (string) $pembulatan);
+        $grace = self::SISTEM_GRACE[$id] ?? 0;
 
-            if ($k === $jangka) {
-                // Amortisasi penutup: pakai seluruh sisa supaya Σ pokok tepat.
-                $pokok[$k] = $sisa;
-            } else {
-                $pokok[$k] = round($angsuran - $jasa[$k], 2);
-                if ($pokok[$k] > $sisa) {
-                    $pokok[$k] = $sisa;
+        return [max(1, $interval), (int) $grace];
+    }
+
+    protected static function sistemInterval(int $id): int
+    {
+        static $cache = [];
+        if (array_key_exists($id, $cache)) {
+            return $cache[$id];
+        }
+        $interval = 1;
+        try {
+            if (function_exists('app') && app()->bound('db')) {
+                $row = \App\Models\SistemAngsuran::where('id', $id)->first();
+                if ($row) {
+                    $interval = max(1, (int) $row->sistem);
                 }
             }
-
-            $sisa = round($sisa - $pokok[$k], 2);
+        } catch (\Throwable $e) {
+            $interval = 1;
         }
 
-        // Jaga-jaga pembulatan: bila sisa meleset tipis, koreksi periode terakhir.
-        if (abs($sisa) > 0.5 && $jangka > 0) {
-            $pokok[$jangka] = round($pokok[$jangka] + $sisa, 2);
+        return $cache[$id] = $interval;
+    }
+
+    public static function jadwalAnuitas($alokasi, $pros_jasa, int $jangka, $pembulatan = '500', int $interval_pokok = 1, int $interval_jasa = 1, int $grace_pokok = 0): array
+    {
+        $alokasi = (float) $alokasi;
+        $T = max(1, $jangka);
+        $Np = max(1, $interval_pokok);
+        $Nj = max(1, $interval_jasa);
+        $grace = max(0, min($grace_pokok, $T));
+
+        // i = (pros_jasa/100) / jangka ; pros_jasa legacy = total sepanjang tenor
+        $i = ((float) $pros_jasa / 100) / $T;
+
+        // Titik pembayaran pokok: akhir tiap periode interval. Bila tenor tidak
+        // habis dibagi interval, sisa pokok dilunasi di bulan terakhir.
+        $events = [];
+        for ($m = $grace + $Np; $m <= $T; $m += $Np) {
+            $events[] = $m;
+        }
+        if ($events === [] || end($events) < $T) {
+            $events[] = $T;
+        }
+        $n = count($events);
+
+        // Anuitas dihitung per PERIODE POKOK (suku periodik r = i * interval),
+        // bukan per bulan lalu dikelompokkan. Bunga tetap diakrualkan tiap
+        // bulan dari saldo pokok berjalan — saldo baru turun saat cicilan
+        // pokok benar-benar dibayar (bulan kelipatan interval).
+        $r = $i * $Np;
+        $pmt = $r > 0 ? ($alokasi * $r) / (1 - (1 + $r) ** (-$n)) : $alokasi / $n;
+        $angsuran = (float) self::pembulatan($pmt, (string) $pembulatan);
+
+        $eventMap = array_flip($events);
+        $last = end($events);
+        $pokok = array_fill(1, $T, 0.0);
+        $jasaBulan = [];
+        $saldo = $alokasi;
+        $accJasa = 0.0;
+
+        for ($k = 1; $k <= $T; $k++) {
+            $jasaBulan[$k] = (float) self::pembulatan($saldo * $i, (string) $pembulatan);
+            $accJasa += $jasaBulan[$k];
+
+            if (isset($eventMap[$k])) {
+                if ($k === $last) {
+                    // Amortisasi penutup: seluruh sisa supaya Σ pokok tepat.
+                    $pokok[$k] = round($saldo, 2);
+                } else {
+                    $pokok[$k] = round($angsuran - $accJasa, 2);
+                    if ($pokok[$k] > $saldo) {
+                        $pokok[$k] = round($saldo, 2);
+                    }
+                    if ($pokok[$k] < 0) {
+                        $pokok[$k] = 0.0;
+                    }
+                }
+                $saldo = round($saldo - $pokok[$k], 2);
+                if ($saldo < 0.5) {
+                    $saldo = 0.0;
+                }
+                $accJasa = 0.0;
+            }
+        }
+
+        // Jasa dibayar mengikuti interval jasa (mis. jasa 12-bulanan): nilai
+        // bulanan dijumlahkan ke bulan kelipatan interval.
+        if ($Nj > 1) {
+            $jasa = [];
+            $acc = 0.0;
+            for ($k = 1; $k <= $T; $k++) {
+                $acc += $jasaBulan[$k];
+                if ($k % $Nj === 0 || $k === $T) {
+                    $jasa[$k] = $acc;
+                    $acc = 0.0;
+                } else {
+                    $jasa[$k] = 0.0;
+                }
+            }
+        } else {
+            $jasa = $jasaBulan;
         }
 
         return [
@@ -160,7 +236,18 @@ class Keuangan
         $jenis = (string) ($pinkel->jenis_jasa ?? '1');
 
         if ($jenis === '3') {
-            $jadwal = self::jadwalAnuitas($alokasi, $pinkel->pros_jasa ?? 0, (int) ($pinkel->jangka ?? 0), $pembulatan);
+            [$interval_p, $grace_p] = self::intervalPinjaman($pinkel, 'sistem_angsuran');
+            [$interval_j] = self::intervalPinjaman($pinkel, 'sa_jasa');
+
+            $jadwal = self::jadwalAnuitas(
+                $alokasi,
+                $pinkel->pros_jasa ?? 0,
+                (int) ($pinkel->jangka ?? 0),
+                $pembulatan,
+                $interval_p,
+                $interval_j,
+                $grace_p
+            );
 
             return (float) $jadwal['total_jasa'];
         }

@@ -46,6 +46,10 @@
             'pros_jasa' => $pros_jasa,
             'jangka' => $pinkel->jangka,
             'jenis_jasa' => $pinkel->jenis_jasa,
+            'sistem_angsuran' => $pinkel->sistem_angsuran,
+            'sa_jasa' => $pinkel->sa_jasa,
+            'sis_pokok' => $pinkel->sis_pokok,
+            'sis_jasa' => $pinkel->sis_jasa,
         ],
         (string) (($pinkel->kelompok->d->kec->pembulatan ?? null) ?: '500')
     );

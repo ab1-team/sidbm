@@ -777,22 +777,20 @@ class PinjamanAnggotaController extends Controller
 
         if ((string) $pinkel->jenis_jasa === '3' && $profil_rasio === null) {
             $kecamatan = \App\Models\Kecamatan::where('id', Session::get('lokasi'))->first();
+            // Interval-N + grace dikirim ke jadwalAnuitas(): matematika
+            // anuitas dihitung per PERIODE POKOK, bunga diakrualkan bulanan
+            // dari saldo pokok yang belum turun sampai pokok dibayar.
+            $interval_p = max(1, (int) $sistem_pokok);
+            $interval_j = max(1, (int) $sistem_jasa);
             $jadwal = Keuangan::jadwalAnuitas(
                 $alokasi,
                 $pros_jasa,
                 (int) $jangka,
-                Keuangan::pembulatanPinjaman($pinkel, $kecamatan)
+                Keuangan::pembulatanPinjaman($pinkel, $kecamatan),
+                $interval_p,
+                $interval_j,
+                (int) $grace_pokok
             );
-
-            // Interval-N (mis. master 8 = sekali dalam 8 bulan): matematika
-            // anuitas tetap bulanan, lalu nilai pokok/jasa dikelompokkan ke
-            // bulan kelipatan interval MASING-MASING. Contoh: pokok 8-bulanan
-            // + jasa bulanan → pokok menumpuk di bulan 8, jasa tetap tiap bulan.
-            $interval_p = max(1, (int) $sistem_pokok);
-            $interval_j = max(1, (int) $sistem_jasa);
-            if ($interval_p > 1 || $interval_j > 1) {
-                $jadwal = Keuangan::gabungInterval($jadwal, $interval_p, $interval_j, (int) $jangka);
-            }
 
             $baris = [];
             $akum_p = 0;
