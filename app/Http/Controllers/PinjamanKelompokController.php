@@ -401,7 +401,8 @@ class PinjamanKelompokController extends Controller
             'tgl_dana' => Tanggal::tglNasional($request->tgl_proposal),
             'tgl_tunggu' => Tanggal::tglNasional($request->tgl_proposal),
             'tgl_cair' => Tanggal::tglNasional($request->tgl_proposal),
-            'tgl_lunas' => Tanggal::tglNasional($request->tgl_proposal),
+            // tgl_lunas dibiarkan NULL saat proposal dibuat; diisi saat pinjaman
+            // benar-benar lunas (PelunasanService) atau dibatalkan.
             'proposal' => str_replace(',', '', str_replace('.00', '', $request->pengajuan)),
             'verifikasi' => str_replace(',', '', str_replace('.00', '', $request->pengajuan)),
             'alokasi' => str_replace(',', '', str_replace('.00', '', $request->pengajuan)),
