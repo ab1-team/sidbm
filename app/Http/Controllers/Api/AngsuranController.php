@@ -408,6 +408,8 @@ class AngsuranController extends Controller
 
         RealAngsuran::insert($realAngsuran);
 
+        \App\Services\PelunasanService::tandaiJikaLunas($data['id'], $data['tanggal_angsuran']);
+
         $whatsapp = false;
         $nama_kelompok = $kelompok->nama_kelompok;
         $desa = $kelompok->d->sebutan_desa->sebutan_desa.' '.$kelompok->d->nama_desa;

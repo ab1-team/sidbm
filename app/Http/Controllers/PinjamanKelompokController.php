@@ -182,9 +182,11 @@ class PinjamanKelompokController extends Controller
     public function aktif()
     {
         if (request()->ajax()) {
+            $tb_lokasi = Session::get('lokasi');
             $pinkel = PinjamanKelompok::where([
                 ['status', 'A'],
-            ])->with('kelompok', 'kelompok.d', 'jpp', 'sts', 'sis_pokok', 'pinjaman_anggota')->get();
+            ])->whereRaw('alokasi > (SELECT COALESCE(SUM(realisasi_pokok), 0) FROM real_angsuran_'.$tb_lokasi.' WHERE loan_id = pinjaman_kelompok_'.$tb_lokasi.'.id)')
+                ->with('kelompok', 'kelompok.d', 'jpp', 'sts', 'sis_pokok', 'pinjaman_anggota')->get();
 
             return DataTables::of($pinkel)
                 ->addColumn('jasa', function ($row) {
@@ -226,7 +228,7 @@ class PinjamanKelompokController extends Controller
             $tb_pinkel = 'pinjaman_kelompok_'.Session::get('lokasi');
             $pinkel = PinjamanKelompok::where([
                 ['status', 'A'],
-            ])->whereRaw($tb_pinkel.'.alokasi<=(SELECT SUM(realisasi_pokok) FROM real_angsuran_'.Session::get('lokasi').' WHERE loan_id='.$tb_pinkel.'.id)')
+            ])->whereRaw($tb_pinkel.'.alokasi<=(SELECT COALESCE(SUM(realisasi_pokok), 0) FROM real_angsuran_'.Session::get('lokasi').' WHERE loan_id='.$tb_pinkel.'.id)')
                 ->with('kelompok', 'jpp', 'sts', 'sis_pokok')->withCount('pinjaman_anggota')->get();
 
             return DataTables::of($pinkel)
@@ -365,6 +367,14 @@ class PinjamanKelompokController extends Controller
 
         if ($validate->fails()) {
             return response()->json($validate->errors(), Response::HTTP_MOVED_PERMANENTLY);
+        }
+
+        if ((string) $request->jenis_jasa === '3'
+            && ! Keuangan::anuitasDiizinkan($request->sistem_angsuran_pokok, $request->sistem_angsuran_jasa)) {
+            return response()->json([
+                'success' => false,
+                'msg' => 'Jasa Anuitas hanya dapat dipakai untuk sistem angsuran Bulanan (pokok dan jasa).',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         // Pembulatan per pinjaman: nilai bertanda (+1000, -500) dipakai apa
@@ -772,6 +782,27 @@ class PinjamanKelompokController extends Controller
 
         if ($validate->fails()) {
             return response()->json($validate->errors(), Response::HTTP_MOVED_PERMANENTLY);
+        }
+
+        if (in_array($perguliran->status, ['L', 'H', 'R'], true)
+            && isset($data['status'])
+            && ! in_array($data['status'], [$perguliran->status, 'L'], true)) {
+            return response()->json([
+                'success' => false,
+                'msg' => 'Pinjaman berstatus '.$perguliran->status.' tidak dapat diubah kembali menjadi '.$data['status'].'.',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        if (array_key_exists('jenis_jasa', $data)
+            && (string) $data['jenis_jasa'] === '3'
+            && ! Keuangan::anuitasDiizinkan(
+                $data['sistem_angsuran_pokok'] ?? $perguliran->sistem_angsuran,
+                $data['sistem_angsuran_jasa'] ?? $perguliran->sa_jasa
+            )) {
+            return response()->json([
+                'success' => false,
+                'msg' => 'Jasa Anuitas hanya dapat dipakai untuk sistem angsuran Bulanan (pokok dan jasa).',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
         }
 
         if ($data['status'] == '0') {

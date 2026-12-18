@@ -212,7 +212,7 @@
 </div>
 
 <script>
-    new Choices($('#jenis_jasa')[0], {
+    var pjJenisJasa = new Choices($('#jenis_jasa')[0], {
         shouldSort: false,
         fuseOptions: {
             threshold: 0.1,
@@ -233,6 +233,27 @@
             distance: 1000
         }
     })
+
+    // Jasa Anuitas hanya untuk sistem angsuran Bulanan (pokok & jasa).
+    function pjKunciAnuitas() {
+        var boleh = $('#sistem_angsuran_pokok').val() === '1' && $('#sistem_angsuran_jasa').val() === '1'
+        $('#jenis_jasa option[value="3"]').prop('disabled', !boleh)
+        if (!boleh && $('#jenis_jasa').val() === '3') {
+            $('#jenis_jasa').val('1')
+        }
+        if (pjJenisJasa && pjJenisJasa.setChoices) {
+            var list = []
+            $('#jenis_jasa option').each(function() {
+                list.push({ value: this.value, label: this.text, disabled: !!this.disabled })
+            })
+            pjJenisJasa.setChoices(list, 'value', 'label', false)
+        }
+        if (pjJenisJasa && $('#jenis_jasa').val()) {
+            pjJenisJasa.setChoiceByValue($('#jenis_jasa').val())
+        }
+    }
+    pjKunciAnuitas()
+    $('#sistem_angsuran_pokok, #sistem_angsuran_jasa').on('change', pjKunciAnuitas)
     new Choices($('#jenis_produk_pinjaman')[0], {
         shouldSort: false,
         fuseOptions: {

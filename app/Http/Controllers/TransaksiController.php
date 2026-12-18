@@ -1622,6 +1622,8 @@ class TransaksiController extends Controller
 
             RealAngsuran::insert($real_angsuran);
 
+            \App\Services\PelunasanService::tandaiJikaLunas($pinkel->id, $tgl_transaksi);
+
             $whatsapp = false;
             $pesan = '';
             $wa_sent = false;

@@ -17,6 +17,15 @@ class Keuangan
     public const SISTEM_GRACE = [11 => 24, 14 => 3, 26 => 6, 15 => 2, 25 => 1, 20 => 12];
 
     /**
+     * Jasa Anuitas (jenis_jasa = 3) hanya boleh untuk sistem angsuran
+     * Bulanan (master sistem_angsuran id 1) pada pokok DAN jasa.
+     */
+    public static function anuitasDiizinkan($sistemPokok, $sistemJasa): bool
+    {
+        return (string) $sistemPokok === '1' && (string) $sistemJasa === '1';
+    }
+
+    /**
      * Interval (kolom `sistem`) + grace dari master sistem_angsuran sebuah
      * pinjaman. Membaca relasi `sis_pokok`/`sis_jasa` bila sudah dimuat, atau
      * query master berdasarkan id. Tanpa DB (test murni) jatuh ke interval 1.

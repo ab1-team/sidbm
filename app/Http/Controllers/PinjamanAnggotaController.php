@@ -147,6 +147,14 @@ class PinjamanAnggotaController extends Controller
         $pinkel = PinjamanKelompok::where('id', $request->id_pinkel)->first();
         $anggota = Anggota::where('id', $request->nia_pemanfaat)->first();
 
+        if ((string) $pinkel->jenis_jasa === '3'
+            && ! Keuangan::anuitasDiizinkan($pinkel->sistem_angsuran, $pinkel->sa_jasa)) {
+            return response()->json([
+                'success' => false,
+                'msg' => 'Jasa Anuitas hanya dapat dipakai untuk sistem angsuran Bulanan (pokok dan jasa).',
+            ], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         $pros_jasa = $pinkel->pros_jasa;
         if ($pinkel->pros_jasa / $pinkel->jangka == '1.5' && Session::get('lokasi') == '68') {
             $pros_jasa = 1.8 * $pinkel->jangka;
