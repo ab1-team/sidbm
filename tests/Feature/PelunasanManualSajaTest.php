@@ -29,6 +29,13 @@ class PelunasanManualSajaTest extends TestCase
 
     protected function setUp(): void
     {
+        // Vendor Laravel 10 lama memicu deprecation PHP 8.4 (implicitly nullable)
+        // saat kelasnya dimuat pertama kali; redam agar tidak dihitung sebagai
+        // kegagalan tes, bukan bagian dari perilaku yang diuji.
+        set_error_handler(function ($errno) {
+            return $errno === E_DEPRECATED || $errno === E_USER_DEPRECATED;
+        });
+
         parent::setUp();
 
         config([
@@ -43,6 +50,13 @@ class PelunasanManualSajaTest extends TestCase
 
         Session::put('lokasi', self::LOKASI);
         $this->actingAs(User::find(1));
+    }
+
+    protected function tearDown(): void
+    {
+        parent::tearDown();
+
+        restore_error_handler();
     }
 
     private function buildSchema(): void
@@ -362,37 +376,27 @@ class PelunasanManualSajaTest extends TestCase
     /** (a) Jalur web: cicilan penutup saldo pokok tetap A, tidak auto-lunas. */
     public function test_angsuran_web_penutup_saldo_pokok_tidak_melunasi_otomatis(): void
     {
-        // PHP 8.4 memicu deprecation "implicitly nullable" saat vendor Laravel lama
-        // dimuat di jalur ini; bukan bagian dari perilaku yang diuji.
-        set_error_handler(function ($errno) {
-            return $errno === E_DEPRECATED || $errno === E_USER_DEPRECATED;
-        });
+        $request = DynamicRequest::create('/transaksi/angsuran', 'POST', [
+            'id' => self::PINJEL_ID,
+            'tgl_transaksi' => '01/02/2026',
+            'tgl_pakai_aplikasi' => '01/01/2026',
+            'pokok' => '100000',
+            'jasa' => '100000',
+            'denda' => '0',
+            'total_pokok_anggota' => '0',
+            'total_jasa_anggota' => '0',
+            'total_denda_anggota' => '0',
+            'tujuan' => '1.1.02.01',
+            'penyetor' => 'Anggota',
+        ]);
+        $this->bindRequest($request);
 
-        try {
-            $request = DynamicRequest::create('/transaksi/angsuran', 'POST', [
-                'id' => self::PINJEL_ID,
-                'tgl_transaksi' => '01/02/2026',
-                'tgl_pakai_aplikasi' => '01/01/2026',
-                'pokok' => '100000',
-                'jasa' => '100000',
-                'denda' => '0',
-                'total_pokok_anggota' => '0',
-                'total_jasa_anggota' => '0',
-                'total_denda_anggota' => '0',
-                'tujuan' => '1.1.02.01',
-                'penyetor' => 'Anggota',
-            ]);
-            $this->bindRequest($request);
+        $response = app(TransaksiController::class)->angsuran($request);
 
-            $response = app(TransaksiController::class)->angsuran($request);
-
-            $this->assertSame(200, $response->getStatusCode());
-            $payload = json_decode($response->getContent(), true);
-            $this->assertTrue($payload['success'] ?? false, 'Respons angsuran web harus sukses: '.$response->getContent());
-            $this->assertMasihAktif();
-        } finally {
-            restore_error_handler();
-        }
+        $this->assertSame(200, $response->getStatusCode());
+        $payload = json_decode($response->getContent(), true);
+        $this->assertTrue($payload['success'] ?? false, 'Respons angsuran web harus sukses: '.$response->getContent());
+        $this->assertMasihAktif();
     }
 
     /** (a) Jalur API: cicilan penutup saldo pokok tetap A, tidak auto-lunas. */
