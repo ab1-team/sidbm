@@ -27,6 +27,8 @@ class PelunasanManualSajaTest extends TestCase
 
     private const PINJEL_ID = 1;
 
+    private ?string $tenantDbFile = null;
+
     protected function setUp(): void
     {
         // Vendor Laravel 10 lama memicu deprecation PHP 8.4 (implicitly nullable)
@@ -454,6 +456,55 @@ class PelunasanManualSajaTest extends TestCase
         $this->assertSame(202, $response->getStatusCode());
         $today = date('Y-m-d');
 
+        $pinkel = DB::table('pinjaman_kelompok_'.self::LOKASI)->where('id', self::PINJEL_ID)->first();
+        $this->assertSame('L', $pinkel->status);
+        $this->assertSame($today, $pinkel->tgl_lunas);
+
+        $anggota = DB::table('pinjaman_anggota_'.self::LOKASI)->where('id', 1)->first();
+        $this->assertSame('L', $anggota->status);
+        $this->assertSame($today, $anggota->tgl_lunas);
+
+        $pemanfaat = DB::table('data_pemanfaat')->where('id', 1)->first();
+        $this->assertSame('L', $pemanfaat->status);
+    }
+
+    /** (b) HTTP-level: POST /perguliran/{id} dengan _method=PUT & status=L (form Validasi Lunas). */
+    public function test_validasi_lunas_manual_via_route_http_mengubah_status_menjadi_l(): void
+    {
+        $this->siapkanKoneksiTenantUntukHttp();
+
+        DB::table('pinjaman_anggota_'.self::LOKASI)->insert([
+            'id' => 1,
+            'id_pinkel' => self::PINJEL_ID,
+            'alokasi' => 1000000,
+            'pros_jasa' => 10,
+            'status' => 'A',
+            'tgl_lunas' => null,
+        ]);
+
+        DB::table('data_pemanfaat')->insert([
+            'id' => 1,
+            'id_pinkel' => self::PINJEL_ID,
+            'lokasi' => self::LOKASI,
+            'status' => 'A',
+        ]);
+
+        $response = $this->post('/perguliran/'.self::PINJEL_ID, [
+            '_method' => 'PUT',
+            'status' => 'L',
+        ]);
+
+        $this->assertSame(
+            202,
+            $response->getStatusCode(),
+            'Route update harus mengembalikan 202 JSON, body: '.$response->getContent()
+        );
+        $payload = json_decode($response->getContent(), true);
+        $this->assertIsArray($payload, 'Respons harus JSON valid: '.$response->getContent());
+        $this->assertStringContainsString('Validasi Pelunasan', $payload['msg'] ?? '');
+        $this->assertSame(self::PINJEL_ID, $payload['id'] ?? null);
+
+        $today = date('Y-m-d');
         $pinkel = DB::table('pinjaman_kelompok_'.self::LOKASI)->where('id', self::PINJEL_ID)->first();
         $this->assertSame('L', $pinkel->status);
         $this->assertSame($today, $pinkel->tgl_lunas);
