@@ -23,9 +23,10 @@ class SuratTagihanTtdTest extends TestCase
     {
         parent::setUp();
 
-        // Overlay: arahkan koneksi DB tenant ke SQLite in-memory (skema kosong)
-        // agar test tidak bergantung pada server MySQL tenant.
-        foreach (['mysql', 'mysql_b'] as $connection) {
+        // Overlay: arahkan koneksi default & DB tenant ke SQLite in-memory
+        // (skema kosong) agar test tidak bergantung pada server MySQL tenant.
+        $this->app['config']->set('database.default', 'sqlite');
+        foreach (['sqlite', 'mysql', 'mysql_b'] as $connection) {
             $this->app['config']->set(
                 "database.connections.{$connection}",
                 [
@@ -41,7 +42,7 @@ class SuratTagihanTtdTest extends TestCase
         // Model PinjamanKelompok memakai suffix tenant; samakan dengan tabel di bawah.
         config(['tenant.suffix' => '_9001']);
 
-        foreach (['mysql', 'mysql_b'] as $connection) {
+        foreach (['sqlite', 'mysql', 'mysql_b'] as $connection) {
             Schema::connection($connection)->create('kabupaten', function ($table) {
                 $table->increments('id');
                 $table->string('kd_kab')->nullable();

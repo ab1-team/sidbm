@@ -24,5 +24,4 @@ yarn-error.log
 /public/custom.php
 /public/regenerate.php
 
-storage/
 /.hermes/

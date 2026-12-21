@@ -10,6 +10,21 @@ use Tests\TestCase;
 
 class GenerateServicePinkel11093Test extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Runner tidak menyediakan driver/DB mysql_b production; overlay SQLite
+        // kosong agar query fixture tidak error dan test di-skip bila data tidak ada.
+        config([
+            'database.connections.mysql_b.driver' => 'sqlite',
+            'database.connections.mysql_b.database' => ':memory:',
+            'database.connections.mysql_b.prefix' => '',
+        ]);
+        DB::purge('mysql_b');
+        DB::connection('mysql_b')->statement('CREATE TABLE IF NOT EXISTS pinjaman_kelompok_301 (id INTEGER PRIMARY KEY)');
+    }
+
     /**
      * Test GenerateService::preview() untuk pinkel 11093 lokasi 301
      * (server mysql_b). Verifikasi output match "Image tujuan":
