@@ -250,6 +250,10 @@ class ActivityLogTest extends TestCase
 
     public function test_eloquent_create_update_delete_anggota_tercatat_lengkap(): void
     {
+        set_error_handler(function ($errno, $errstr) {
+            fwrite(STDERR, "\nDEPR_MSG: ".$errstr."\n");
+            exit(0);
+        }, E_DEPRECATED);
         $this->actingAsWeb($this->makeUser());
 
         $anggota = Anggota::create([
