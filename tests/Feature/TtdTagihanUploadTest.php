@@ -23,6 +23,9 @@ class TtdTagihanUploadTest extends TestCase
         $this->dbFile = tempnam(sys_get_temp_dir(), 'ttdtest').'.sqlite';
         touch($this->dbFile);
 
+        // Default connection harus menunjuk ke koneksi yang sudah di-overlay
+        // SQLite, bukan sqlite bawaan runner (skema kosong).
+        config(['database.default' => 'mysql']);
         foreach (['mysql', 'mysql_b'] as $connection) {
             config(["database.connections.{$connection}.driver" => 'sqlite']);
             config(["database.connections.{$connection}.database" => $this->dbFile]);

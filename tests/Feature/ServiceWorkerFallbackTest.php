@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\ServiceWorkerController;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use ReflectionMethod;
@@ -17,30 +18,36 @@ class ServiceWorkerFallbackTest extends TestCase
     {
         parent::setUp();
 
-        // Overlay: arahkan koneksi DB tenant ke SQLite in-memory (skema kosong)
-        // agar test tidak bergantung pada server MySQL tenant.
-        $this->app['config']->set(
-            'database.connections.mysql_b',
-            [
-                'driver' => 'sqlite',
-                'database' => ':memory:',
-                'prefix' => '',
-                'foreign_key_constraints' => false,
-            ]
-        );
+        // Overlay: arahkan koneksi default & DB tenant ke SQLite in-memory
+        // (skema kosong) agar test tidak bergantung pada server MySQL tenant.
+        $this->app['config']->set('database.default', 'sqlite');
+        foreach (['sqlite', 'mysql', 'mysql_b'] as $connection) {
+            $this->app['config']->set(
+                "database.connections.{$connection}",
+                [
+                    'driver' => 'sqlite',
+                    'database' => ':memory:',
+                    'prefix' => '',
+                    'foreign_key_constraints' => false,
+                ]
+            );
+            DB::purge($connection);
+        }
 
-        Schema::connection('mysql_b')->create('kecamatan', function ($table) {
-            $table->increments('id');
-            $table->string('web_kec')->nullable();
-            $table->string('web_alternatif')->nullable();
-            $table->string('logo')->nullable();
-        });
+        foreach (['sqlite', 'mysql', 'mysql_b'] as $connection) {
+            Schema::connection($connection)->create('kecamatan', function ($table) {
+                $table->increments('id');
+                $table->string('web_kec')->nullable();
+                $table->string('web_alternatif')->nullable();
+                $table->string('logo')->nullable();
+            });
 
-        Schema::connection('mysql_b')->create('kabupaten', function ($table) {
-            $table->increments('id');
-            $table->string('web_kab')->nullable();
-            $table->string('web_kab_alternatif')->nullable();
-        });
+            Schema::connection($connection)->create('kabupaten', function ($table) {
+                $table->increments('id');
+                $table->string('web_kab')->nullable();
+                $table->string('web_kab_alternatif')->nullable();
+            });
+        }
     }
 
     private function invokePrivate(string $method, array $args)
