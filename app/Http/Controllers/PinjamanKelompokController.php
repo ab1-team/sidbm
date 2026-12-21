@@ -182,11 +182,9 @@ class PinjamanKelompokController extends Controller
     public function aktif()
     {
         if (request()->ajax()) {
-            $tb_lokasi = Session::get('lokasi');
             $pinkel = PinjamanKelompok::where([
                 ['status', 'A'],
-            ])->whereRaw('alokasi > (SELECT COALESCE(SUM(realisasi_pokok), 0) FROM real_angsuran_'.$tb_lokasi.' WHERE loan_id = pinjaman_kelompok_'.$tb_lokasi.'.id)')
-                ->with('kelompok', 'kelompok.d', 'jpp', 'sts', 'sis_pokok', 'pinjaman_anggota')->get();
+            ])->with('kelompok', 'kelompok.d', 'jpp', 'sts', 'sis_pokok', 'pinjaman_anggota')->get();
 
             return DataTables::of($pinkel)
                 ->addColumn('jasa', function ($row) {
@@ -402,7 +400,7 @@ class PinjamanKelompokController extends Controller
             'tgl_tunggu' => Tanggal::tglNasional($request->tgl_proposal),
             'tgl_cair' => Tanggal::tglNasional($request->tgl_proposal),
             // tgl_lunas dibiarkan NULL saat proposal dibuat; diisi saat pinjaman
-            // benar-benar lunas (PelunasanService) atau dibatalkan.
+            // divalidasi lunas secara manual oleh admin atau dibatalkan.
             'proposal' => str_replace(',', '', str_replace('.00', '', $request->pengajuan)),
             'verifikasi' => str_replace(',', '', str_replace('.00', '', $request->pengajuan)),
             'alokasi' => str_replace(',', '', str_replace('.00', '', $request->pengajuan)),
