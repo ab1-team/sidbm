@@ -302,6 +302,23 @@ class PelunasanManualSajaTest extends TestCase
             'target_jasa' => 100000,
         ]);
 
+        // Transaksi angsuran sebelumnya; idtp terakhir = 500 sehingga idtp baru = 501.
+        DB::table('transaksi_'.self::LOKASI)->insert([
+            'idt' => 1,
+            'tgl_transaksi' => '2026-01-01',
+            'rekening_debit' => '1.1.02.01',
+            'rekening_kredit' => '1.1.03.01',
+            'idtp' => 500,
+            'id_pinj' => (string) self::PINJEL_ID,
+            'id_pinj_i' => '0',
+            'keterangan_transaksi' => 'Angs. (P) awal',
+            'relasi' => 'Anggota',
+            'jumlah' => 900000,
+            'urutan' => '0',
+            'id_user' => 1,
+            'deleted_at' => null,
+        ]);
+
         DB::table('real_angsuran_'.self::LOKASI)->insert([
             'id' => 1,
             'loan_id' => (string) self::PINJEL_ID,
