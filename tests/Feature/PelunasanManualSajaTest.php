@@ -362,7 +362,7 @@ class PelunasanManualSajaTest extends TestCase
     /** (a) Jalur web: cicilan penutup saldo pokok tetap A, tidak auto-lunas. */
     public function test_angsuran_web_penutup_saldo_pokok_tidak_melunasi_otomatis(): void
     {
-        $request = Request::create('/transaksi/angsuran', 'POST', [
+        $request = DynamicRequest::create('/transaksi/angsuran', 'POST', [
             'id' => self::PINJEL_ID,
             'tgl_transaksi' => '01/02/2026',
             'tgl_pakai_aplikasi' => '01/01/2026',
@@ -388,7 +388,7 @@ class PelunasanManualSajaTest extends TestCase
     /** (a) Jalur API: cicilan penutup saldo pokok tetap A, tidak auto-lunas. */
     public function test_angsuran_api_penutup_saldo_pokok_tidak_melunasi_otomatis(): void
     {
-        $request = Request::create('/api/angsuran/simpan', 'POST', [
+        $request = DynamicRequest::create('/api/angsuran/simpan', 'POST', [
             'id' => self::PINJEL_ID,
             'id_kelompok' => 1,
             'jenis_pp' => '1',
@@ -431,7 +431,7 @@ class PelunasanManualSajaTest extends TestCase
             'status' => 'A',
         ]);
 
-        $request = Request::create('/perguliran/'.self::PINJEL_ID, 'PUT', ['status' => 'L']);
+        $request = DynamicRequest::create('/perguliran/'.self::PINJEL_ID, 'PUT', ['status' => 'L']);
         $this->bindRequest($request);
 
         $perguliran = PinjamanKelompok::where('id', self::PINJEL_ID)->firstOrFail();
@@ -472,7 +472,7 @@ class PelunasanManualSajaTest extends TestCase
             'id_user' => 1,
         ]);
 
-        $request = Request::create('/perguliran/aktif', 'GET', [], [], [], [
+        $request = DynamicRequest::create('/perguliran/aktif', 'GET', [], [], [], [
             'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
         ]);
         $this->bindRequest($request);
@@ -487,4 +487,13 @@ class PelunasanManualSajaTest extends TestCase
             'Pinjaman A dengan saldo pokok 0 harus tetap tampil di tab Aktif sampai validasi lunas manual.'
         );
     }
+}
+
+/**
+ * Illuminate\Http\Request tidak selalu memiliki AllowDynamicProperties;
+ * TransaksiController::angsuran() mengisi properti request (pokok, jasa, ...).
+ */
+#[\AllowDynamicProperties]
+class DynamicRequest extends Request
+{
 }
