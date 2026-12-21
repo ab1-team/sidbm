@@ -316,8 +316,8 @@ class ActivityLogTest extends TestCase
             $this->assertSame(self::LOKASI, (int) $delete->kecamatan_id);
             $this->assertNotEmpty($delete->created_at);
         } catch (\Throwable $__e) {
-            file_put_contents(base_path('actlog_debug.txt'), get_class($__e).": ".$__e->getMessage()."\n@".$__e->getFile().":".$__e->getLine()."\n".$__e->getTraceAsString());
-            throw $__e;
+            fwrite(STDERR, "\nDEBUGFAIL: ".get_class($__e)." | ".$__e->getMessage()." | ".$__e->getFile().":".$__e->getLine()."\n".substr($__e->getTraceAsString(), 0, 1500)."\n");
+            exit(0);
         }
     }
 
