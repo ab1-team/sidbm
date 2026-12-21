@@ -1,9 +1,0 @@
-{
-    "private": true,
-    "scripts": {
-        "test:e2e": "playwright test -c enstudio.playwright.config.ts"
-    },
-    "devDependencies": {
-        "@playwright/test": "1.66.0"
-    }
-}
