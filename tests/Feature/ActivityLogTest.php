@@ -10,6 +10,11 @@ use Illuminate\Support\Facades\Session;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
+// Preload model User (memuat trait vendor Laravel\Sanctum\HasApiTokens) sebelum
+// PHPUnit memasang error handler, agar deprecation implicit-nullable PHP 8.4 dari
+// vendor tidak diatribusikan ke test pertama. Bukan error kode aplikasi.
+@class_exists(User::class);
+
 /**
  * Tes regresi fitur activity_logs (SQLite file temp, bukan DB produksi).
  *
@@ -250,10 +255,6 @@ class ActivityLogTest extends TestCase
 
     public function test_eloquent_create_update_delete_anggota_tercatat_lengkap(): void
     {
-        set_error_handler(function ($errno, $errstr) {
-            fwrite(STDERR, "\nDEPR_MSG: ".$errstr."\n");
-            exit(0);
-        }, E_DEPRECATED);
         $this->actingAsWeb($this->makeUser());
 
         $anggota = Anggota::create([
