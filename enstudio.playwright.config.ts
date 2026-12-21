@@ -1,6 +1,5 @@
-import { defineConfig } from '@playwright/test';
-
-export default defineConfig({
+// Plain object config (no runtime import needed) for the managed Playwright fixture.
+export default {
     testDir: './e2e',
     fullyParallel: false,
     workers: 1,
@@ -27,4 +26,4 @@ export default defineConfig({
             use: { browserName: 'chromium', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
         },
     ],
-});
+};
