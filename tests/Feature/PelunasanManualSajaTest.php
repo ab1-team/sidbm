@@ -29,8 +29,6 @@ class PelunasanManualSajaTest extends TestCase
 
     private ?string $tenantDbFile = null;
 
-    private ?string $tenantDbFile = null;
-
     protected function setUp(): void
     {
         // Vendor Laravel 10 lama memicu deprecation PHP 8.4 (implicitly nullable)
