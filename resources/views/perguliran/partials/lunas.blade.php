@@ -171,14 +171,57 @@
                 if (result.isConfirmed) {
                     var form = $('#FormPelunasan')
 
+                    $('#TombolLunaskan').attr('disabled', true)
+
                     $.ajax({
                         type: 'post',
                         url: form.attr('action'),
                         data: form.serialize(),
+                        dataType: 'json',
                         success: function(result) {
-                            Swal.fire('Berhasil', result.msg, 'success').then(() => {
-                                window.location.href = '/perguliran'
-                            })
+                            if (result && typeof result.msg === 'string' && result.msg.length > 0) {
+                                Swal.fire('Berhasil', result.msg, 'success').then(() => {
+                                    window.location.href = '/perguliran'
+                                })
+                            } else {
+                                Swal.fire('Gagal', 'Respons server tidak valid. Status pelunasan belum dapat dipastikan, silakan muat ulang halaman dan periksa data.', 'error')
+                            }
+                        },
+                        error: function(xhr) {
+                            var pesan = ''
+                            if (xhr.responseJSON) {
+                                if (typeof xhr.responseJSON.msg === 'string' && xhr.responseJSON.msg.length > 0) {
+                                    pesan = xhr.responseJSON.msg
+                                } else if (typeof xhr.responseJSON.message === 'string' && xhr.responseJSON.message.length > 0) {
+                                    pesan = xhr.responseJSON.message
+                                } else if (xhr.responseJSON.errors) {
+                                    var kunci = Object.keys(xhr.responseJSON.errors)
+                                    if (kunci.length > 0) {
+                                        var err = xhr.responseJSON.errors[kunci[0]]
+                                        pesan = Array.isArray(err) ? err.join(' ') : String(err)
+                                    }
+                                }
+                            }
+                            if (!pesan) {
+                                if (xhr.status === 419) {
+                                    pesan = 'Sesi Anda telah berakhir (HTTP 419). Muat ulang halaman lalu coba lagi.'
+                                } else if (xhr.status === 401) {
+                                    pesan = 'Sesi Anda telah berakhir. Silakan login kembali.'
+                                } else if (xhr.status === 0) {
+                                    pesan = 'Tidak dapat terhubung ke server. Periksa koneksi lalu coba lagi.'
+                                } else if (xhr.status === 500) {
+                                    pesan = 'Terjadi kesalahan pada server (HTTP 500). Validasi pelunasan gagal disimpan, hubungi admin bila berlanjut.'
+                                } else {
+                                    pesan = 'Validasi pelunasan gagal (HTTP ' + xhr.status + '). Silakan coba lagi.'
+                                }
+                            }
+                            Swal.fire('Gagal', pesan, 'error')
+                        },
+                        complete: function() {
+                            var checkbox = $('#checkboxLunaskan')
+                            if (checkbox.length > 0 && checkbox[0].checked) {
+                                $('#TombolLunaskan').removeAttr('disabled')
+                            }
                         }
                     })
                 }

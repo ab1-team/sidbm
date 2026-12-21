@@ -209,6 +209,8 @@ class PelunasanManualSajaTest extends TestCase
             $t->date('tgl_lunas')->nullable();
         });
 
+        // Sengaja tanpa kolom `lu`: skema production data_pemanfaat tidak punya
+        // kolom itu, sehingga update Validasi Lunas tidak boleh menulisnya.
         Schema::create('data_pemanfaat', function (Blueprint $t) {
             $t->increments('id');
             $t->integer('id_pinkel')->nullable();

@@ -657,19 +657,27 @@ class PinjamanKelompokController extends Controller
         }
 
         if ($request->status == 'L') {
-            PinjamanAnggota::where('id_pinkel', $perguliran->id)->update([
-                'status' => 'L',
-                'tgl_lunas' => date('Y-m-d'),
-            ]);
+            // Validasi Lunas manual: status + tgl_lunas saja. Jangan menulis kolom
+            // `lu` ke data_pemanfaat karena kolom tersebut tidak ada di skema production.
+            $tgl_lunas = date('Y-m-d');
 
-            DataPemanfaat::where('id_pinkel', $perguliran->id)->where('lokasi', Session::get('lokasi'))->update([
-                'status' => 'L',
-            ]);
+            DB::transaction(function () use ($perguliran, $tgl_lunas) {
+                PinjamanAnggota::where('id_pinkel', $perguliran->id)->update([
+                    'status' => 'L',
+                    'tgl_lunas' => $tgl_lunas,
+                ]);
 
-            PinjamanKelompok::where('id', $perguliran->id)->update([
-                'status' => 'L',
-                'tgl_lunas' => date('Y-m-d'),
-            ]);
+                DataPemanfaat::where('id_pinkel', $perguliran->id)
+                    ->where('lokasi', Session::get('lokasi'))
+                    ->update([
+                        'status' => 'L',
+                    ]);
+
+                PinjamanKelompok::where('id', $perguliran->id)->update([
+                    'status' => 'L',
+                    'tgl_lunas' => $tgl_lunas,
+                ]);
+            });
 
             return response()->json([
                 'msg' => 'Validasi Pelunasan Piutang Kelompok '.$perguliran->kelompok->nama_kelompok.' berhasil.',
