@@ -250,75 +250,70 @@ class ActivityLogTest extends TestCase
 
     public function test_eloquent_create_update_delete_anggota_tercatat_lengkap(): void
     {
-        try {
-            $this->actingAsWeb($this->makeUser());
+        $this->actingAsWeb($this->makeUser());
 
-            $anggota = Anggota::create([
-                'nik' => '3301010101010001',
-                'namadepan' => 'Siti',
-                'namabelakang' => 'Aminah',
-                'jk' => 'P',
-                'status' => '1',
-            ]);
-            $this->assertNotNull($anggota->id);
-            $targetId = $anggota->id;
+        $anggota = Anggota::create([
+            'nik' => '3301010101010001',
+            'namadepan' => 'Siti',
+            'namabelakang' => 'Aminah',
+            'jk' => 'P',
+            'status' => '1',
+        ]);
+        $this->assertNotNull($anggota->id);
+        $targetId = $anggota->id;
 
-            $model = Anggota::find($targetId);
-            $model->update(['namadepan' => 'Siti Baru']);
-            $model->delete();
+        $model = Anggota::find($targetId);
+        $model->update(['namadepan' => 'Siti Baru']);
+        $model->delete();
 
-            $rows = $this->logRows();
-            $this->assertCount(3, $rows);
+        $rows = $this->logRows();
+        $this->assertCount(3, $rows);
 
-            $insert = $rows[0];
-            $this->assertSame('insert', $insert->aksi);
-            $this->assertSame('insert', $insert->metode);
-            $this->assertSame('anggota_301', $insert->tabel);
-            $this->assertSame('anggota', $insert->entitas);
-            $this->assertSame((string) $targetId, (string) $insert->record_id);
-            $this->assertSame(11, (int) $insert->aktor_id);
-            $this->assertSame('Budi Santoso', $insert->aktor_nama);
-            $this->assertSame('budi', $insert->aktor_username);
-            $this->assertSame('web', $insert->aktor_guard);
-            $this->assertSame(self::LOKASI, (int) $insert->kecamatan_id);
-            $this->assertSame('Koperasi Uji 301', $insert->wilayah_nama);
-            $this->assertSame('mysql', $insert->koneksi);
-            $this->assertNotEmpty($insert->created_at);
+        $insert = $rows[0];
+        $this->assertSame('insert', $insert->aksi);
+        $this->assertSame('insert', $insert->metode);
+        $this->assertSame('anggota_301', $insert->tabel);
+        $this->assertSame('anggota', $insert->entitas);
+        $this->assertSame((string) $targetId, (string) $insert->record_id);
+        $this->assertSame(11, (int) $insert->aktor_id);
+        $this->assertSame('Budi Santoso', $insert->aktor_nama);
+        $this->assertSame('budi', $insert->aktor_username);
+        $this->assertSame('web', $insert->aktor_guard);
+        $this->assertSame(self::LOKASI, (int) $insert->kecamatan_id);
+        $this->assertSame('Koperasi Uji 301', $insert->wilayah_nama);
+        $this->assertSame('mysql', $insert->koneksi);
+        $this->assertNotEmpty($insert->created_at);
 
-            $dataBaruInsert = $this->decode($insert->data_baru);
-            $this->assertIsArray($dataBaruInsert);
-            $this->assertSame('Siti', $dataBaruInsert['namadepan']);
-            $this->assertSame('3301010101010001', $dataBaruInsert['nik']);
+        $dataBaruInsert = $this->decode($insert->data_baru);
+        $this->assertIsArray($dataBaruInsert);
+        $this->assertSame('Siti', $dataBaruInsert['namadepan']);
+        $this->assertSame('3301010101010001', $dataBaruInsert['nik']);
 
-            $update = $rows[1];
-            $this->assertSame('update', $update->aksi);
-            $this->assertSame('update', $update->metode);
-            $this->assertSame('anggota_301', $update->tabel);
-            $this->assertSame((string) $targetId, (string) $update->record_id);
-            $this->assertSame(self::LOKASI, (int) $update->kecamatan_id);
-            $this->assertSame(11, (int) $update->aktor_id);
-            $this->assertNotEmpty($update->created_at);
+        $update = $rows[1];
+        $this->assertSame('update', $update->aksi);
+        $this->assertSame('update', $update->metode);
+        $this->assertSame('anggota_301', $update->tabel);
+        $this->assertSame((string) $targetId, (string) $update->record_id);
+        $this->assertSame(self::LOKASI, (int) $update->kecamatan_id);
+        $this->assertSame(11, (int) $update->aktor_id);
+        $this->assertNotEmpty($update->created_at);
 
-            $dataBaruUpdate = $this->decode($update->data_baru);
-            $this->assertSame('Siti Baru', $dataBaruUpdate['namadepan']);
+        $dataBaruUpdate = $this->decode($update->data_baru);
+        $this->assertSame('Siti Baru', $dataBaruUpdate['namadepan']);
 
-            $kondisiUpdate = $this->decode($update->kondisi);
-            $this->assertIsArray($kondisiUpdate);
-            $this->assertStringContainsString('id', $kondisiUpdate['where']);
-            $this->assertSame([$targetId], array_map('intval', $kondisiUpdate['bindings']));
+        $kondisiUpdate = $this->decode($update->kondisi);
+        $this->assertIsArray($kondisiUpdate);
+        $this->assertStringContainsString('id', $kondisiUpdate['where']);
+        $this->assertSame([$targetId], array_map('intval', $kondisiUpdate['bindings']));
 
-            $delete = $rows[2];
-            $this->assertSame('delete', $delete->aksi);
-            $this->assertSame('delete', $delete->metode);
-            $this->assertSame('anggota_301', $delete->tabel);
-            $this->assertSame((string) $targetId, (string) $delete->record_id);
-            $this->assertNull($this->decode($delete->data_baru));
-            $this->assertSame(self::LOKASI, (int) $delete->kecamatan_id);
-            $this->assertNotEmpty($delete->created_at);
-        } catch (\Throwable $__e) {
-            fwrite(STDERR, "\nDEBUGFAIL: ".get_class($__e)." | ".$__e->getMessage()." | ".$__e->getFile().":".$__e->getLine()."\n".substr($__e->getTraceAsString(), 0, 1500)."\n");
-            exit(0);
-        }
+        $delete = $rows[2];
+        $this->assertSame('delete', $delete->aksi);
+        $this->assertSame('delete', $delete->metode);
+        $this->assertSame('anggota_301', $delete->tabel);
+        $this->assertSame((string) $targetId, (string) $delete->record_id);
+        $this->assertNull($this->decode($delete->data_baru));
+        $this->assertSame(self::LOKASI, (int) $delete->kecamatan_id);
+        $this->assertNotEmpty($delete->created_at);
     }
 
     public function test_mass_insert_mass_update_raw_db_dan_upsert_tercatat(): void
