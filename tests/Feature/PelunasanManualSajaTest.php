@@ -29,6 +29,8 @@ class PelunasanManualSajaTest extends TestCase
 
     private ?string $tenantDbFile = null;
 
+    private ?string $tenantDbFile = null;
+
     protected function setUp(): void
     {
         // Vendor Laravel 10 lama memicu deprecation PHP 8.4 (implicitly nullable)
@@ -59,6 +61,47 @@ class PelunasanManualSajaTest extends TestCase
         parent::tearDown();
 
         restore_error_handler();
+
+        if ($this->tenantDbFile !== null && file_exists($this->tenantDbFile)) {
+            @unlink($this->tenantDbFile);
+            $this->tenantDbFile = null;
+        }
+    }
+
+    /**
+     * Koneksi mysql/mysql_b di-overlay ke sqlite agar middleware IdentifyTenant
+     * (TenantResolver + AdminInvoice) dapat berjalan di tes HTTP-level.
+     */
+    private function siapkanKoneksiTenantUntukHttp(): void
+    {
+        $this->tenantDbFile = tempnam(sys_get_temp_dir(), 'sidbm_tenant').'.sqlite';
+        touch($this->tenantDbFile);
+
+        foreach (['mysql', 'mysql_b'] as $connection) {
+            config([
+                "database.connections.{$connection}.driver" => 'sqlite',
+                "database.connections.{$connection}.database" => $this->tenantDbFile,
+            ]);
+            DB::purge($connection);
+        }
+
+        Schema::connection('mysql')->create('kecamatan', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('web_kec')->nullable();
+            $t->string('web_alternatif')->nullable();
+        });
+        Schema::connection('mysql')->create('kabupaten', function (Blueprint $t) {
+            $t->increments('id');
+            $t->string('web_kab')->nullable();
+            $t->string('web_kab_alternatif')->nullable();
+        });
+        Schema::connection('mysql')->create('admin_invoice', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('lokasi')->nullable();
+            $t->string('status')->nullable();
+            $t->date('tgl_invoice')->nullable();
+            $t->date('tgl_lunas')->nullable();
+        });
     }
 
     private function buildSchema(): void
