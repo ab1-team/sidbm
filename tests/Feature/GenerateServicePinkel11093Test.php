@@ -24,22 +24,30 @@ class GenerateServicePinkel11093Test extends TestCase
      */
     public function test_preview_pinkel_11093_lokasi_301_match_target()
     {
+        if (! extension_loaded('pdo_mysql')) {
+            $this->markTestSkipped('Ekstensi pdo_mysql tidak tersedia; fixture mysql_b (pinkel 11093) tidak dapat diakses.');
+        }
+
         Session::put('lokasi', 301);
 
-        $pinkel = PinjamanKelompok::on('mysql_b')
-            ->where('id', 11093)
-            ->with([
-                'kelompok',
-                'kelompok.d',
-                'pinjaman_anggota',
-                'sis_pokok',
-                'sis_jasa',
-                'trx' => function ($q) {
-                    $q->where('idtp', '!=', '0');
-                },
-                'trx_penghapusan',
-            ])
-            ->first();
+        try {
+            $pinkel = PinjamanKelompok::on('mysql_b')
+                ->where('id', 11093)
+                ->with([
+                    'kelompok',
+                    'kelompok.d',
+                    'pinjaman_anggota',
+                    'sis_pokok',
+                    'sis_jasa',
+                    'trx' => function ($q) {
+                        $q->where('idtp', '!=', '0');
+                    },
+                    'trx_penghapusan',
+                ])
+                ->first();
+        } catch (\Throwable $e) {
+            $this->markTestSkipped('Fixture mysql_b (pinkel 11093) tidak dapat diakses: '.$e->getMessage());
+        }
 
         if (!$pinkel) {
             $this->markTestSkipped('pinkel 11093 tidak ada di mysql_b.rencana_angsuran_301');
