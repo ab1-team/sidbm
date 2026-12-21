@@ -377,7 +377,24 @@ class PelunasanManualSajaTest extends TestCase
         ]);
         $this->bindRequest($request);
 
-        $response = app(TransaksiController::class)->angsuran($request);
+        $deprecations = [];
+        set_error_handler(function ($errno, $errstr, $errfile, $errline) use (&$deprecations) {
+            if ($errno === E_DEPRECATED || $errno === E_USER_DEPRECATED) {
+                $deprecations[] = $errstr.' @ '.$errfile.':'.$errline;
+
+                return true;
+            }
+
+            return false;
+        });
+        try {
+            $response = app(TransaksiController::class)->angsuran($request);
+        } finally {
+            restore_error_handler();
+        }
+        if ($deprecations) {
+            throw new \RuntimeException('DEPRECATIONS: '.implode(' || ', $deprecations));
+        }
 
         $this->assertSame(200, $response->getStatusCode());
         $payload = json_decode($response->getContent(), true);
