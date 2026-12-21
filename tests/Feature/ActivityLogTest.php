@@ -10,11 +10,6 @@ use Illuminate\Support\Facades\Session;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-// Preload model User (memuat trait vendor Laravel\Sanctum\HasApiTokens) sebelum
-// PHPUnit memasang error handler, agar deprecation implicit-nullable PHP 8.4 dari
-// vendor tidak diatribusikan ke test pertama. Bukan error kode aplikasi.
-@class_exists(User::class);
-
 /**
  * Tes regresi fitur activity_logs (SQLite file temp, bukan DB produksi).
  *
@@ -36,6 +31,18 @@ class ActivityLogTest extends TestCase
 
     protected function setUp(): void
     {
+        // PHP 8.4 memicu E_DEPRECATED implicit-nullable dari kelas vendor lama
+        // (Laravel/Sanctum/Symfony) saat autoload; abaikan hanya deprecation dari
+        // folder vendor agar tidak menandai test ini deprecated. Deprecation kode
+        // aplikasi tetap diteruskan ke error handler PHPUnit.
+        set_error_handler(function (int $errno, string $errstr, string $errfile = '') {
+            if ($errno === E_DEPRECATED && str_contains($errfile, DIRECTORY_SEPARATOR.'vendor'.DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+
+            return false;
+        });
+
         parent::setUp();
 
         $tmp = tempnam(sys_get_temp_dir(), 'actlog_');
@@ -73,6 +80,8 @@ class ActivityLogTest extends TestCase
         if (isset($this->dbFile) && file_exists($this->dbFile)) {
             @unlink($this->dbFile);
         }
+
+        restore_error_handler();
 
         parent::tearDown();
     }
