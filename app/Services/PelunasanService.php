@@ -36,15 +36,18 @@ class PelunasanService
         }
 
         $tgl = $tglLunas ?: ($last->tgl_transaksi ?: date('Y-m-d'));
+        $lu = date('Y-m-d H:i:s');
 
         PinjamanKelompok::where('id', $loanId)->update([
             'status' => 'L',
             'tgl_lunas' => $tgl,
+            'lu' => $lu,
         ]);
 
         PinjamanAnggota::where('id_pinkel', $loanId)->where('status', 'A')->update([
             'status' => 'L',
             'tgl_lunas' => $tgl,
+            'lu' => $lu,
         ]);
 
         $lokasi = Session::get('lokasi');
@@ -52,7 +55,7 @@ class PelunasanService
             DataPemanfaat::where('id_pinkel', $loanId)
                 ->where('lokasi', $lokasi)
                 ->where('status', 'A')
-                ->update(['status' => 'L']);
+                ->update(['status' => 'L', 'lu' => $lu]);
         }
 
         return true;

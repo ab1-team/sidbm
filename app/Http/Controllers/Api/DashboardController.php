@@ -630,18 +630,23 @@ class DashboardController extends Controller
 
         $pinkel = PinjamanKelompok::where('id', $idPinjaman)->with('kelompok')->first();
 
+        $lu = date('Y-m-d H:i:s');
+
         PinjamanAnggota::where('id_pinkel', $idPinjaman)->update([
             'status' => 'L',
             'tgl_lunas' => date('Y-m-d'),
+            'lu' => $lu,
         ]);
 
         DataPemanfaat::where('id_pinkel', $idPinjaman)->where('lokasi', $user->lokasi)->update([
             'status' => 'L',
+            'lu' => $lu,
         ]);
 
         PinjamanKelompok::where('id', $idPinjaman)->update([
             'status' => 'L',
             'tgl_lunas' => date('Y-m-d'),
+            'lu' => $lu,
         ]);
 
         return response()->json([

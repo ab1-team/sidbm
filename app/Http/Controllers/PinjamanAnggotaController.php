@@ -571,6 +571,7 @@ class PinjamanAnggotaController extends Controller
 
         $pinj = PinjamanAnggota::where('id', $pinjaman->id)->update([
             'status' => 'L',
+            'lu' => date('Y-m-d H:i:s'),
         ]);
 
         return response()->json([

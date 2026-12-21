@@ -659,18 +659,23 @@ class PinjamanKelompokController extends Controller
         }
 
         if ($request->status == 'L') {
+            $lu = date('Y-m-d H:i:s');
+
             PinjamanAnggota::where('id_pinkel', $perguliran->id)->update([
                 'status' => 'L',
                 'tgl_lunas' => date('Y-m-d'),
+                'lu' => $lu,
             ]);
 
             DataPemanfaat::where('id_pinkel', $perguliran->id)->where('lokasi', Session::get('lokasi'))->update([
                 'status' => 'L',
+                'lu' => $lu,
             ]);
 
             PinjamanKelompok::where('id', $perguliran->id)->update([
                 'status' => 'L',
                 'tgl_lunas' => date('Y-m-d'),
+                'lu' => $lu,
             ]);
 
             return response()->json([
