@@ -1411,6 +1411,12 @@ class PinjamanKelompokController extends Controller
             'pembulatan' => $pinkel->pembulatan,
         ]);
 
+        $pinjaman = PinjamanKelompok::where('id_kel', $pinkel->id_kel)
+            ->where('pinjaman_ke', $pinjaman_ke)
+            ->where('tgl_proposal', $tgl_resceduling)
+            ->orderByDesc('id')
+            ->firstOrFail();
+
         $trx_cair = Transaksi::create([
             'kode' => $kodeTransaksi,
             'tgl_transaksi' => (string) $tgl_resceduling,

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\ActivityLog;
 use App\Support\TenantResolver;
+use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,8 @@ class ActivityLogRecorder
      * Guard re-entrancy: insert log memicu QueryExecuted lagi.
      */
     private static bool $busy = false;
+
+    private array $logConnections = [];
 
     /**
      * Tabel infrastruktur / bukan data aplikasi yang tidak perlu dicatat.
@@ -129,20 +132,34 @@ class ActivityLogRecorder
         ];
 
         $logTable = (new ActivityLog)->getTable();
-        $logConn = DB::connection($connectionName);
-        $restoreInsertId = in_array($logConn->getDriverName(), ['mysql', 'mariadb'], true);
-        $previousInsertId = $restoreInsertId ? $logConn->getPdo()->lastInsertId() : null;
+        $this->logConnection($query)->table($logTable)->insert($row);
+    }
 
-        try {
-            $logConn->table($logTable)->insert($row);
-        } finally {
-            if ($restoreInsertId && (int) $previousInsertId > 0) {
-                try {
-                    $logConn->selectOne('SELECT LAST_INSERT_ID(?)', [(int) $previousInsertId], false);
-                } catch (Throwable $e) {
-                }
+    private function logConnection(QueryExecuted $query): Connection
+    {
+        $connection = $query->connection;
+        $config = $connection->getConfig();
+        $driver = $connection->getDriverName();
+
+        if (! in_array($driver, ['mysql', 'mariadb', 'sqlite'], true)
+            || ($driver === 'sqlite' && ($config['database'] ?? ':memory:') === ':memory:')) {
+            return $connection;
+        }
+
+        $name = $this->resolveConnectionName($query).'__activitylog';
+        $pdo = $connection->getPdo();
+        $previous = $this->logConnections[$name] ?? null;
+
+        if ($previous === null || $previous['config'] !== $config || $previous['pdo'] !== $pdo) {
+            DB::purge($name);
+            config(["database.connections.{$name}" => $config]);
+            $this->logConnections[$name] = ['config' => $config, 'pdo' => $pdo];
+            if ($driver === 'sqlite') {
+                DB::connection($name)->statement('PRAGMA busy_timeout = 0');
             }
         }
+
+        return DB::connection($name);
     }
 
     // ---------------------------------------------------------------------

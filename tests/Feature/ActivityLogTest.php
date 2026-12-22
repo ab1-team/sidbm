@@ -73,7 +73,7 @@ class ActivityLogTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (['mysql', 'mysql_b'] as $connection) {
+        foreach (['mysql', 'mysql_b', 'mysql__activitylog', 'mysql_b__activitylog'] as $connection) {
             DB::purge($connection);
         }
 
@@ -261,6 +261,35 @@ class ActivityLogTest extends TestCase
     // ---------------------------------------------------------------------
     // TES
     // ---------------------------------------------------------------------
+
+    public function test_create_id_tetap_milik_model_meski_urutan_activity_logs_berbeda(): void
+    {
+        DB::table('activity_logs')->insert([
+            'id' => 500,
+            'aksi' => 'insert',
+            'tabel' => 'fixture',
+        ]);
+
+        $previousLogPdo = null;
+        foreach ([false, true] as $reconnect) {
+            if ($reconnect) {
+                DB::purge('mysql');
+            }
+
+            $anggota = Anggota::create(['nik' => $reconnect ? 'kedua' : 'pertama']);
+            $actualId = DB::table('anggota_301')->where('nik', $anggota->nik)->value('id');
+
+            $this->assertSame((int) $actualId, (int) $anggota->id);
+            $this->assertSame((string) $actualId, DB::table('activity_logs')
+                ->where('tabel', 'anggota_301')->orderByDesc('id')->value('record_id'));
+            $logPdo = DB::connection('mysql__activitylog')->getPdo();
+            $this->assertNotSame(DB::connection('mysql')->getPdo(), $logPdo);
+            if ($reconnect) {
+                $this->assertNotSame($previousLogPdo, $logPdo);
+            }
+            $previousLogPdo = $logPdo;
+        }
+    }
 
     public function test_eloquent_create_update_delete_anggota_tercatat_lengkap(): void
     {
