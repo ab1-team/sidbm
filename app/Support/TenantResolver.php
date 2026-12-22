@@ -28,7 +28,17 @@ class TenantResolver
             }
         }
 
-        return $variants;
+        if (preg_match('/^([^.]+)\.sidbm\.(net|id)$/', $domain, $matches)) {
+            $label = str_ends_with($matches[1], '-dbm')
+                ? substr($matches[1], 0, -4)
+                : $matches[1].'-dbm';
+
+            foreach ([$matches[2], $matches[2] === 'net' ? 'id' : 'net'] as $extension) {
+                $variants[] = $label.'.sidbm.'.$extension;
+            }
+        }
+
+        return array_values(array_unique($variants));
     }
 
     public static function resolveByDomain(?string $host): ?array

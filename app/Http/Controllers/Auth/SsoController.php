@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Kecamatan;
 use App\Models\User;
 use App\Services\SsoTokenVerifier;
+use App\Support\TenantResolver;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -115,14 +116,9 @@ class SsoController extends Controller
     private function resolveLocalUser(Request $request, array $payload): ?User
     {
         $host = strtolower(trim($request->getHost()));
-        $domainId = str_replace('sidbm.net', 'sidbm.id', $host);
-        $domainNet = str_replace('sidbm.id', 'sidbm.net', $host);
+        $resolved = TenantResolver::resolveByDomain($host);
 
-        $kec = Kecamatan::whereIn('web_kec', [$host, $domainId, $domainNet])
-            ->orWhereIn('web_alternatif', [$host, $domainId, $domainNet])
-            ->first();
-
-        if (! $kec) {
+        if (! $resolved || $resolved['type'] !== 'kecamatan') {
             Log::warning('SSO kecamatan not found for host', [
                 'host' => $host,
                 'payload_lid' => $payload['lid'],
@@ -130,6 +126,9 @@ class SsoController extends Controller
 
             return null;
         }
+
+        TenantResolver::applyResolvedConnection($resolved);
+        $kec = $resolved['tenant'];
 
         return User::where('lokasi', $kec->id)
             ->where('level', 1)

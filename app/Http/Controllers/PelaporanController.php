@@ -17,6 +17,7 @@ use App\Models\Saldo;
 use App\Models\TandaTanganDokumen;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Support\TenantResolver;
 use App\Utils\Keuangan;
 use App\Utils\Pinjaman;
 use App\Utils\Tanggal;
@@ -4703,11 +4704,12 @@ class PelaporanController extends Controller
         $root_domain = explode('.', request()->getHost())[0];
         $allowed = ['master', 'laravel'];
 
-        $kec = Kecamatan::where('web_kec', request()->getHost())->orwhere('web_alternatif', request()->getHost())->first();
+        $resolved = TenantResolver::resolveByDomain(request()->getHost());
+        $kec = $resolved && $resolved['type'] === 'kecamatan' ? $resolved['tenant'] : null;
         $data['inv'] = AdminInvoice::where('idv', $invoice->idv)->with('jp', 'trx', 'kec', 'kec.kabupaten')->first();
 
         if (! in_array($root_domain, $allowed)) {
-            if ($kec->id != $data['inv']->lokasi) {
+            if (! $kec || ! $data['inv'] || $kec->id != $data['inv']->lokasi) {
                 abort(404);
             }
         }

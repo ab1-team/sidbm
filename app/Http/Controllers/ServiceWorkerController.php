@@ -2,15 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Kecamatan;
+use App\Support\TenantResolver;
 use Illuminate\Support\Facades\Http;
 
 class ServiceWorkerController extends Controller
 {
     public function manifest()
     {
-        $url = request()->getHost();
-        $kec = Kecamatan::where('web_kec', $url)->orwhere('web_alternatif', $url)->first();
+        $resolved = TenantResolver::resolveByDomain(request()->getHost());
+        $kec = $resolved && $resolved['type'] === 'kecamatan' ? $resolved['tenant'] : null;
 
         $logo192 = file_exists(public_path('assets/img/icon/favicon-192x192.png'))
             ? '/assets/img/icon/favicon-192x192.png'

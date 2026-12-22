@@ -31,6 +31,7 @@ use App\Http\Controllers\UserController;
 use App\Http\Controllers\WhatsappController;
 use App\Models\Kecamatan;
 use App\Models\User;
+use App\Support\TenantResolver;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -332,7 +333,10 @@ Route::group(['middleware' => 'tenant'], function () {
 
     Route::get('/user_lokasi', function () {
         $host = request()->getHost();
-        $kec = Kecamatan::where('web_kec', request()->getHost())->orwhere('web_alternatif', request()->getHost())->with('kabupaten')->first();
+        $resolved = TenantResolver::resolveByDomain($host);
+        abort_unless($resolved && $resolved['type'] === 'kecamatan', 404);
+        TenantResolver::applyResolvedConnection($resolved);
+        $kec = $resolved['tenant']->load('kabupaten');
         $users = User::where('lokasi', $kec->id)->with('l', 'j')->orderBy('level', 'ASC')->orderBy('jabatan', 'ASC')->get();
 
         Session::put('login', true);
