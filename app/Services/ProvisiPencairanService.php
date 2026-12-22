@@ -40,7 +40,7 @@ class ProvisiPencairanService
         $nominal = self::nominal($konteks['alokasi_pencairan']);
         $namaKelompok = (string) $konteks['nama_kelompok'];
 
-        return [
+        $payload = [
             'tgl_transaksi' => (string) $konteks['tgl_transaksi'],
             'rekening_debit' => self::KODE_KAS_TUNAI,
             'rekening_kredit' => self::KODE_PENDAPATAN_PROVISI,
@@ -53,6 +53,12 @@ class ProvisiPencairanService
             'urutan' => '0',
             'id_user' => $konteks['id_user'],
         ];
+
+        if (isset($konteks['kode'])) {
+            $payload['kode'] = $konteks['kode'];
+        }
+
+        return $payload;
     }
 
     /**
@@ -81,7 +87,12 @@ class ProvisiPencairanService
             return false;
         }
 
-        \App\Models\Transaksi::create(self::payload($konteks));
+        $payload = self::payload($konteks);
+        if (isset($konteks['kode'])) {
+            \App\Models\Transaksi::create($payload);
+        } else {
+            KodeTransaksi::buat($payload);
+        }
 
         return true;
     }

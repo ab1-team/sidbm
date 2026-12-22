@@ -84,6 +84,7 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
 
         Schema::create('transaksi_'.self::LOKASI, function (Blueprint $t) {
             $t->increments('idt');
+            $t->string('kode', 6)->nullable();
             $t->date('tgl_transaksi')->nullable();
             $t->string('rekening_debit')->nullable();
             $t->string('rekening_kredit')->nullable();
@@ -220,6 +221,7 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
         $this->assertSame(self::TGL_DB, substr((string) $trx[0]->tgl_transaksi, 0, 10));
         $this->assertEqualsWithDelta(1.0, (float) $trx[0]->jumlah, 0.0001, 'Nilai buku aset habis umur = 1');
         $this->assertStringContainsString('karena rusak', (string) $trx[0]->keterangan_transaksi);
+        $this->assertMatchesRegularExpression('/^\d{2}\d{4}$/', (string) $trx[0]->kode, 'Jurnal penghapusan wajib punya kode transaksi.');
 
         $inv = DB::table('inventaris_'.self::LOKASI)->where('id', self::ID_INV)->first();
         $this->assertSame('Rusak', $inv->status);
@@ -269,6 +271,9 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
         $debit = $trx->pluck('rekening_debit')->all();
         $this->assertContains('4.3.01.01', $trx->pluck('rekening_kredit')->all(), 'Jurnal selisih revaluasi tetap ada');
         $this->assertContains('5.3.02.01', $debit);
+        $kodeRevaluasi = $trx->pluck('kode')->all();
+        $this->assertNotNull($kodeRevaluasi[0], 'Jurnal revaluasi wajib punya kode.');
+        $this->assertCount(1, array_unique($kodeRevaluasi), 'Penghapusan + revaluasi satu aksi memakai satu kode.');
 
         $baru = DB::table('inventaris_'.self::LOKASI)->where('id', '!=', self::ID_INV)->first();
         $this->assertSame('Baik', $baru->status, 'Revaluasi menghasilkan aset berstatus Baik');
@@ -290,5 +295,8 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
 
         $kredit = $trx->pluck('rekening_kredit')->all();
         $this->assertContains('4.2.01.04', $kredit, 'Pendapatan penjualan aset tetap wajib ada');
+        $kodeJual = $trx->pluck('kode')->all();
+        $this->assertNotNull($kodeJual[0], 'Jurnal penjualan wajib punya kode.');
+        $this->assertCount(1, array_unique($kodeJual), 'Penghapusan + penjualan satu aksi memakai satu kode.');
     }
 }

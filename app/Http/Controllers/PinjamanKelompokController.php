@@ -17,6 +17,7 @@ use App\Models\SistemAngsuran;
 use App\Models\Transaksi;
 use App\Models\User;
 use App\Services\GenerateService;
+use App\Services\KodeTransaksi;
 use App\Services\ProvisiPencairanService;
 use App\Utils\Keuangan;
 use App\Utils\Pinjaman;
@@ -869,32 +870,36 @@ class PinjamanKelompokController extends Controller
             $keterangan = 'Pencairan Kel. '.$perguliran->kelompok->nama_kelompok.' '.$nama_desa;
             $keterangan .= ' ('.$perguliran->jpp->nama_jpp.')';
 
-            Transaksi::create([
-                'tgl_transaksi' => (string) Tanggal::tglNasional($data[$tgl]),
-                'rekening_debit' => (string) $request->debet,
-                'rekening_kredit' => (string) $request->sumber_pembayaran,
-                'idtp' => '0',
-                'id_pinj' => $perguliran->id,
-                'id_pinj_i' => '0',
-                'keterangan_transaksi' => (string) $keterangan,
-                'relasi' => (string) $perguliran->kelompok->nama_kelompok.' ['.$perguliran->id.'] '.$perguliran->kelompok->ketua,
-                'jumlah' => str_replace(',', '', str_replace('.00', '', $data[$alokasi])),
-                'urutan' => '0',
-                'id_user' => auth()->user()->id,
-            ]);
+            KodeTransaksi::untukAksi(function ($kode) use ($request, $data, $tgl, $alokasi, $alokasi_pencairan, $perguliran, $keterangan) {
+                Transaksi::create([
+                    'kode' => $kode,
+                    'tgl_transaksi' => (string) Tanggal::tglNasional($data[$tgl]),
+                    'rekening_debit' => (string) $request->debet,
+                    'rekening_kredit' => (string) $request->sumber_pembayaran,
+                    'idtp' => '0',
+                    'id_pinj' => $perguliran->id,
+                    'id_pinj_i' => '0',
+                    'keterangan_transaksi' => (string) $keterangan,
+                    'relasi' => (string) $perguliran->kelompok->nama_kelompok.' ['.$perguliran->id.'] '.$perguliran->kelompok->ketua,
+                    'jumlah' => str_replace(',', '', str_replace('.00', '', $data[$alokasi])),
+                    'urutan' => '0',
+                    'id_user' => auth()->user()->id,
+                ]);
 
-            // Provisi 0,5% khusus pencairan DBM Wedung (lokasi 15), W -> A.
-            ProvisiPencairanService::catat([
-                'lokasi' => Session::get('lokasi'),
-                'status_asal' => $perguliran->status,
-                'status_request' => $request->status,
-                'alokasi_pencairan' => $alokasi_pencairan,
-                'tgl_transaksi' => Tanggal::tglNasional($data[$tgl]),
-                'id_pinj' => $perguliran->id,
-                'nama_kelompok' => $perguliran->kelompok->nama_kelompok,
-                'ketua_kelompok' => $perguliran->kelompok->ketua,
-                'id_user' => auth()->user()->id,
-            ]);
+                // Provisi 0,5% khusus pencairan DBM Wedung (lokasi 15), W -> A.
+                ProvisiPencairanService::catat([
+                    'kode' => $kode,
+                    'lokasi' => Session::get('lokasi'),
+                    'status_asal' => $perguliran->status,
+                    'status_request' => $request->status,
+                    'alokasi_pencairan' => $alokasi_pencairan,
+                    'tgl_transaksi' => Tanggal::tglNasional($data[$tgl]),
+                    'id_pinj' => $perguliran->id,
+                    'nama_kelompok' => $perguliran->kelompok->nama_kelompok,
+                    'ketua_kelompok' => $perguliran->kelompok->ketua,
+                    'id_user' => auth()->user()->id,
+                ]);
+            });
         } elseif ($request->status == 'W') {
             if ($request->idpa != null) {
 
@@ -1259,9 +1264,10 @@ class PinjamanKelompokController extends Controller
 
     public function rescedule(Request $request)
     {
-        DB::beginTransaction();
+        $kodeTransaksi = KodeTransaksi::mulai();
 
         try {
+            DB::beginTransaction();
             $id = $request->id;
             $tgl_resceduling = Tanggal::tglNasional($request->tgl_resceduling);
             $pengajuan = $request->_pengajuan;
@@ -1345,6 +1351,7 @@ class PinjamanKelompokController extends Controller
         }
 
         $trx_resc = Transaksi::create([
+            'kode' => $kodeTransaksi,
             'tgl_transaksi' => (string) $tgl_resceduling,
             'rekening_debit' => (string) $rekening_1,
             'rekening_kredit' => (string) $rekening_2,
@@ -1405,6 +1412,7 @@ class PinjamanKelompokController extends Controller
         ]);
 
         $trx_cair = Transaksi::create([
+            'kode' => $kodeTransaksi,
             'tgl_transaksi' => (string) $tgl_resceduling,
             'rekening_debit' => (string) $rekening_2,
             'rekening_kredit' => (string) $rekening_1,
@@ -1490,6 +1498,8 @@ class PinjamanKelompokController extends Controller
                 'success' => false,
                 'msg' => $msg,
             ], Response::HTTP_INTERNAL_SERVER_ERROR);
+        } finally {
+            KodeTransaksi::selesai();
         }
     }
 
@@ -1550,7 +1560,7 @@ class PinjamanKelompokController extends Controller
             'status' => 'H',
         ]);
 
-        $trx = Transaksi::create([
+        $trx = KodeTransaksi::buat([
             'tgl_transaksi' => (string) Tanggal::tglNasional($data['tgl_penghapusan']),
             'rekening_debit' => (string) $rekening_debit,
             'rekening_kredit' => (string) $rekening_kredit,

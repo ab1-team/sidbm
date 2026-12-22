@@ -11,6 +11,7 @@ use App\Models\Rekening;
 use App\Models\RencanaAngsuran;
 use App\Models\Saldo;
 use App\Models\Transaksi;
+use App\Services\KodeTransaksi;
 use App\Utils\Keuangan;
 use App\Utils\Tanggal;
 use Cookie;
@@ -311,7 +312,7 @@ class DashboardController extends Controller
                     ];
 
                     if ($nunggak_jasa > 0) {
-                        Transaksi::create($insert);
+                        KodeTransaksi::buat($insert);
                     }
                 }
             }

@@ -10,6 +10,7 @@ use App\Models\PinjamanAnggota;
 use App\Models\PinjamanKelompok;
 use App\Models\RencanaAngsuran;
 use App\Models\Transaksi;
+use App\Services\KodeTransaksi;
 use App\Utils\Keuangan;
 use App\Utils\Tanggal;
 use DB;
@@ -522,7 +523,7 @@ class PinjamanAnggotaController extends Controller
             $jasa_anggota = $hapus_jasa;
         }
 
-        Transaksi::insert($transaksi);
+        KodeTransaksi::insert($transaksi);
         Penghapusan::insert([
             'lokasi' => Session::get('lokasi'),
             'id_pinj' => $pinjaman->id_pinkel,

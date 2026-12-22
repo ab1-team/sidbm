@@ -18,6 +18,7 @@ use App\Models\Saldo;
 use App\Models\Transaksi;
 use App\Models\User;
 use App\Services\GenerateService;
+use App\Services\KodeTransaksi;
 use App\Utils\Inventaris as UtilsInventaris;
 use App\Utils\Keuangan;
 use App\Utils\Tanggal;
@@ -746,12 +747,158 @@ class TransaksiController extends Controller
         Saldo::insert($saldo_tutup_buku);
 
         Transaksi::whereIn('keterangan_transaksi', $trx['delete'])->delete();
-        Transaksi::insert($trx['insert']);
+        KodeTransaksi::insert($trx['insert']);
 
         return response()->json([
             'success' => true,
             'msg' => 'Alokasi Pembagian Laba tahun '.$tahun.' berhasil.',
         ]);
+    }
+
+    /**
+     * Proses penghapusan/penjualan/revaluasi inventaris dalam satu aksi bisnis
+     * sehingga seluruh jurnal yang dihasilkan memakai satu kode transaksi.
+     */
+    private function prosesPenghapusanInventaris(Request $request, string $kode): array
+    {
+        $sumber_dana = $request->sumber_dana;
+        $disimpan_ke = $request->disimpan_ke;
+        $nilai_buku = $request->unit * $request->harsat;
+        $status = $request->alasan;
+
+        $nama_barang = explode('#', $request->nama_barang);
+        $id_inv = $nama_barang[0];
+        $jumlah_barang = $nama_barang[1];
+
+        $inv = Inventaris::where('id', $id_inv)->first();
+
+        $tgl_beli = $inv->tgl_beli;
+        $harsat = $inv->harsat;
+        $umur_ekonomis = $inv->umur_ekonomis;
+        $sisa_unit = $jumlah_barang - $request->unit;
+        $barang = $inv->nama_barang;
+        $jenis = $inv->jenis;
+        $kategori = $inv->kategori;
+
+        $trx_penghapusan = [
+            'kode' => $kode,
+            'tgl_transaksi' => (string) Tanggal::tglNasional($request->tgl_transaksi),
+            'rekening_debit' => (string) $request->disimpan_ke,
+            'rekening_kredit' => (string) $request->sumber_dana,
+            'idtp' => '0',
+            'id_pinj' => '0',
+            'id_pinj_i' => '0',
+            'keterangan_transaksi' => (string) 'Penghapusan '.$request->unit.' unit '.$barang.' ('.$id_inv.')'.' karena '.$status,
+            'relasi' => (string) $request->relasi,
+            'jumlah' => $nilai_buku,
+            'urutan' => '0',
+            'id_user' => auth()->user()->id,
+        ];
+
+        $update_inventaris = [
+            'unit' => $sisa_unit,
+            'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
+        ];
+
+        $update_sts_inventaris = [
+            'status' => ucwords($status),
+            'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
+        ];
+
+        $insert_inventaris = [
+            'lokasi' => Session::get('lokasi'),
+            'nama_barang' => $barang,
+            'tgl_beli' => $tgl_beli,
+            'unit' => $request->unit,
+            'harsat' => $harsat,
+            'umur_ekonomis' => $umur_ekonomis,
+            'jenis' => $jenis,
+            'kategori' => $kategori,
+            'status' => ucwords($status),
+            'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
+        ];
+
+        $trx_penjualan = [
+            'kode' => $kode,
+            'tgl_transaksi' => (string) Tanggal::tglNasional($request->tgl_transaksi),
+            'rekening_debit' => '1.1.01.01',
+            'rekening_kredit' => '4.2.01.04',
+            'idtp' => '0',
+            'id_pinj' => '0',
+            'id_pinj_i' => '0',
+            'keterangan_transaksi' => (string) 'Penjualan '.$request->unit.' unit '.$barang.' ('.$id_inv.')',
+            'relasi' => (string) $request->relasi,
+            'jumlah' => str_replace(',', '', str_replace('.00', '', $request->harga_jual)),
+            'urutan' => '0',
+            'id_user' => auth()->user()->id,
+        ];
+
+        if ($request->unit < $jumlah_barang) {
+            $transaksi = Transaksi::create($trx_penghapusan);
+            Inventaris::where('id', $id_inv)->update($update_inventaris);
+
+            if ($status != 'revaluasi') {
+                Inventaris::create($insert_inventaris);
+            }
+        } else {
+            $transaksi = Transaksi::create($trx_penghapusan);
+            Inventaris::where('id', $id_inv)->update($update_sts_inventaris);
+        }
+
+        if ($status == 'revaluasi') {
+            $harga_jual = floatval(str_replace(',', '', str_replace('.00', '', $request->harga_jual)));
+
+            $insert_inventaris_baru = [
+                'lokasi' => Session::get('lokasi'),
+                'nama_barang' => $barang,
+                'tgl_beli' => Tanggal::tglNasional($request->tgl_transaksi),
+                'unit' => $request->unit,
+                'harsat' => $harga_jual / $request->unit,
+                'umur_ekonomis' => $umur_ekonomis,
+                'jenis' => $jenis,
+                'kategori' => $kategori,
+                'status' => 'Baik',
+                'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
+            ];
+
+            if ($harga_jual != $request->_nilai_buku) {
+                $jumlah = $harga_jual - $request->_nilai_buku;
+                $trx_revaluasi = [
+                    'kode' => $kode,
+                    'tgl_transaksi' => (string) Tanggal::tglNasional($request->tgl_transaksi),
+                    'rekening_debit' => '1.1.01.01',
+                    'rekening_kredit' => '4.3.01.01',
+                    'idtp' => '0',
+                    'id_pinj' => '0',
+                    'id_pinj_i' => '0',
+                    'keterangan_transaksi' => (string) 'Revaluasi '.$request->unit.' unit '.$barang.' ('.$id_inv.')',
+                    'relasi' => '',
+                    'jumlah' => $jumlah,
+                    'urutan' => '0',
+                    'id_user' => auth()->user()->id,
+                ];
+
+                Transaksi::create($trx_revaluasi);
+            }
+
+            Inventaris::create($insert_inventaris_baru);
+        }
+
+        $msg = 'Penghapusan '.$request->unit.' unit '.$barang.' karena '.$status;
+        if ($status == 'dijual') {
+            $transaksi = Transaksi::create($trx_penjualan);
+            $msg = 'Penjualan '.$request->unit.' unit '.$barang;
+        }
+
+        // `rusak` dulu dicekul dari jurnal (commit bdcdcec4c, 2024-07-05):
+        // inventaris berubah status tapi Transaksi::create tidak dipanggil,
+        // lalu response tetap success:true dengan view kosong. Sekarang
+        // cabang rusak memakai jalur normal di atas, jadi $transaksi ada.
+
+        return [
+            'transaksi' => $transaksi,
+            'msg' => $msg,
+        ];
     }
 
     public function formAnggaran(Request $request)
@@ -1003,136 +1150,11 @@ class TransaksiController extends Controller
                 return response()->json($validate->errors(), Response::HTTP_MOVED_PERMANENTLY);
             }
 
-            $sumber_dana = $request->sumber_dana;
-            $disimpan_ke = $request->disimpan_ke;
-            $nilai_buku = $request->unit * $request->harsat;
-            $status = $request->alasan;
-
-            $nama_barang = explode('#', $request->nama_barang);
-            $id_inv = $nama_barang[0];
-            $jumlah_barang = $nama_barang[1];
-
-            $inv = Inventaris::where('id', $id_inv)->first();
-
-            $tgl_beli = $inv->tgl_beli;
-            $harsat = $inv->harsat;
-            $umur_ekonomis = $inv->umur_ekonomis;
-            $sisa_unit = $jumlah_barang - $request->unit;
-            $barang = $inv->nama_barang;
-            $jenis = $inv->jenis;
-            $kategori = $inv->kategori;
-
-            $trx_penghapusan = [
-                'tgl_transaksi' => (string) Tanggal::tglNasional($request->tgl_transaksi),
-                'rekening_debit' => (string) $request->disimpan_ke,
-                'rekening_kredit' => (string) $request->sumber_dana,
-                'idtp' => '0',
-                'id_pinj' => '0',
-                'id_pinj_i' => '0',
-                'keterangan_transaksi' => (string) 'Penghapusan '.$request->unit.' unit '.$barang.' ('.$id_inv.')'.' karena '.$status,
-                'relasi' => (string) $request->relasi,
-                'jumlah' => $nilai_buku,
-                'urutan' => '0',
-                'id_user' => auth()->user()->id,
-            ];
-
-            $update_inventaris = [
-                'unit' => $sisa_unit,
-                'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
-            ];
-
-            $update_sts_inventaris = [
-                'status' => ucwords($status),
-                'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
-            ];
-
-            $insert_inventaris = [
-                'lokasi' => Session::get('lokasi'),
-                'nama_barang' => $barang,
-                'tgl_beli' => $tgl_beli,
-                'unit' => $request->unit,
-                'harsat' => $harsat,
-                'umur_ekonomis' => $umur_ekonomis,
-                'jenis' => $jenis,
-                'kategori' => $kategori,
-                'status' => ucwords($status),
-                'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
-            ];
-
-            $trx_penjualan = [
-                'tgl_transaksi' => (string) Tanggal::tglNasional($request->tgl_transaksi),
-                'rekening_debit' => '1.1.01.01',
-                'rekening_kredit' => '4.2.01.04',
-                'idtp' => '0',
-                'id_pinj' => '0',
-                'id_pinj_i' => '0',
-                'keterangan_transaksi' => (string) 'Penjualan '.$request->unit.' unit '.$barang.' ('.$id_inv.')',
-                'relasi' => (string) $request->relasi,
-                'jumlah' => str_replace(',', '', str_replace('.00', '', $request->harga_jual)),
-                'urutan' => '0',
-                'id_user' => auth()->user()->id,
-            ];
-
-            if ($request->unit < $jumlah_barang) {
-                $transaksi = Transaksi::create($trx_penghapusan);
-                Inventaris::where('id', $id_inv)->update($update_inventaris);
-
-                if ($status != 'revaluasi') {
-                    Inventaris::create($insert_inventaris);
-                }
-            } else {
-                $transaksi = Transaksi::create($trx_penghapusan);
-                Inventaris::where('id', $id_inv)->update($update_sts_inventaris);
-            }
-
-            if ($status == 'revaluasi') {
-                $harga_jual = floatval(str_replace(',', '', str_replace('.00', '', $request->harga_jual)));
-
-                $insert_inventaris_baru = [
-                    'lokasi' => Session::get('lokasi'),
-                    'nama_barang' => $barang,
-                    'tgl_beli' => Tanggal::tglNasional($request->tgl_transaksi),
-                    'unit' => $request->unit,
-                    'harsat' => $harga_jual / $request->unit,
-                    'umur_ekonomis' => $umur_ekonomis,
-                    'jenis' => $jenis,
-                    'kategori' => $kategori,
-                    'status' => 'Baik',
-                    'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
-                ];
-
-                if ($harga_jual != $request->_nilai_buku) {
-                    $jumlah = $harga_jual - $request->_nilai_buku;
-                    $trx_revaluasi = [
-                        'tgl_transaksi' => (string) Tanggal::tglNasional($request->tgl_transaksi),
-                        'rekening_debit' => '1.1.01.01',
-                        'rekening_kredit' => '4.3.01.01',
-                        'idtp' => '0',
-                        'id_pinj' => '0',
-                        'id_pinj_i' => '0',
-                        'keterangan_transaksi' => (string) 'Revaluasi '.$request->unit.' unit '.$barang.' ('.$id_inv.')',
-                        'relasi' => '',
-                        'jumlah' => $jumlah,
-                        'urutan' => '0',
-                        'id_user' => auth()->user()->id,
-                    ];
-
-                    Transaksi::create($trx_revaluasi);
-                }
-
-                Inventaris::create($insert_inventaris_baru);
-            }
-
-            $msg = 'Penghapusan '.$request->unit.' unit '.$barang.' karena '.$status;
-            if ($status == 'dijual') {
-                $transaksi = Transaksi::create($trx_penjualan);
-                $msg = 'Penjualan '.$request->unit.' unit '.$barang;
-            }
-
-            // `rusak` dulu dicekul dari jurnal (commit bdcdcec4c, 2024-07-05):
-            // inventaris berubah status tapi Transaksi::create tidak dipanggil,
-            // lalu response tetap success:true dengan view kosong. Sekarang
-            // cabang rusak memakai jalur normal di atas, jadi $transaksi ada.
+            $hasil = KodeTransaksi::untukAksi(function ($kode) use ($request) {
+                return $this->prosesPenghapusanInventaris($request, $kode);
+            });
+            $transaksi = $hasil['transaksi'];
+            $msg = $hasil['msg'];
         } else {
             if (Keuangan::startWith($request->disimpan_ke, '1.2.01') || Keuangan::startWith($request->disimpan_ke, '1.2.03')) {
                 $data = $request->only([
@@ -1191,7 +1213,7 @@ class TransaksiController extends Controller
                     'tgl_validasi' => Tanggal::tglNasional($request->tgl_transaksi),
                 ];
 
-                $transaksi = Transaksi::create($insert);
+                $transaksi = KodeTransaksi::buat($insert);
                 $inv = Inventaris::create($inventaris);
 
                 $msg = 'Transaksi '.$rek_simpan->nama_akun.' ('.$insert['keterangan_transaksi'].') berhasil disimpan';
@@ -1236,7 +1258,7 @@ class TransaksiController extends Controller
                     'id_user' => auth()->user()->id,
                 ];
 
-                $transaksi = Transaksi::create($insert);
+                $transaksi = KodeTransaksi::buat($insert);
                 $msg = 'Transaksi '.$insert['keterangan_transaksi'].' berhasil disimpan';
             }
         }
@@ -1384,117 +1406,123 @@ class TransaksiController extends Controller
         $retryCount = 0;
         while ($retryCount < $maxRetries) {
             try {
-                $trx = DB::transaction(function () use ($request, $tgl_transaksi, $kas_umum, $poko_kredit, $jasa_kredit, $dend_kredit, $pinkel) {
-                    DB::table('transaksi_'.Session::get('lokasi'))->lockForUpdate()->get();
+                $trx = KodeTransaksi::untukAksi(function ($kode) use ($request, $tgl_transaksi, $kas_umum, $poko_kredit, $jasa_kredit, $dend_kredit, $pinkel) {
+                    return DB::transaction(function () use ($request, $tgl_transaksi, $kas_umum, $poko_kredit, $jasa_kredit, $dend_kredit, $pinkel, $kode) {
+                        DB::table('transaksi_'.Session::get('lokasi'))->lockForUpdate()->get();
 
-                    $last_idtp = Transaksi::where('idtp', '!=', '0')->max('idtp');
-                    $idtp = $last_idtp + 1;
+                        $last_idtp = Transaksi::where('idtp', '!=', '0')->max('idtp');
+                        $idtp = $last_idtp + 1;
 
-                    $transaksi = [];
-                    if ($request->pokok > 0) {
-                        $transaksi[] = [
-                            'tgl_transaksi' => (string) $tgl_transaksi,
-                            'rekening_debit' => (string) $kas_umum,
-                            'rekening_kredit' => (string) $poko_kredit,
+                        $transaksi = [];
+                        if ($request->pokok > 0) {
+                            $transaksi[] = [
+                                'tgl_transaksi' => (string) $tgl_transaksi,
+                                'rekening_debit' => (string) $kas_umum,
+                                'rekening_kredit' => (string) $poko_kredit,
+                                'idtp' => $idtp,
+                                'id_pinj' => $pinkel->id,
+                                'id_pinj_i' => '0',
+                                'keterangan_transaksi' => (string) 'Angs. (P) '.$pinkel->kelompok->nama_kelompok.' ('.$pinkel->id.')'.' ['.$pinkel->kelompok->d->nama_desa.']',
+                                'relasi' => $request->penyetor,
+                                'jumlah' => str_replace(',', '', str_replace('.00', '', $request->pokok)),
+                                'urutan' => '0',
+                                'id_user' => auth()->user()->id,
+                            ];
+                        }
+
+                        if ($request->jasa > 0) {
+                            // if ($request->jasa < $tunggakan_jasa) {
+                            //     if ($pinkel->jenis_pp == '1') {
+                            //         $jasa_kredit = '1.1.03.04';
+                            //     } elseif ($pinkel->jenis_pp == '2') {
+                            //         $jasa_kredit = '1.1.03.05';
+                            //     } else {
+                            //         $jasa_kredit = '1.1.03.06';
+                            //     }
+
+                            $transaksi[] = [
+                                'tgl_transaksi' => (string) $tgl_transaksi,
+                                'rekening_debit' => (string) $kas_umum,
+                                'rekening_kredit' => (string) $jasa_kredit,
+                                'idtp' => $idtp,
+                                'id_pinj' => $pinkel->id,
+                                'id_pinj_i' => '0',
+                                'keterangan_transaksi' => (string) 'Angs. (J) '.$pinkel->kelompok->nama_kelompok.' ('.$pinkel->id.')'.' ['.$pinkel->kelompok->d->nama_desa.']',
+                                'relasi' => $request->penyetor,
+                                'jumlah' => str_replace(',', '', str_replace('.00', '', $request->jasa)),
+                                'urutan' => '0',
+                                'id_user' => auth()->user()->id,
+                            ];
+                            // } else {
+                            //     $angs_jasa = ($request->jasa - $tunggakan_jasa > 0) ? ($request->jasa - $tunggakan_jasa) : $request->jasa;
+                            //     $transaksi[] = [
+                            //         'tgl_transaksi' => (string) $tgl_transaksi,
+                            //         'rekening_debit' => (string) $kas_umum,
+                            //         'rekening_kredit' => (string) $jasa_kredit,
+                            //         'idtp' => $idtp,
+                            //         'id_pinj' => $pinkel->id,
+                            //         'id_pinj_i' => '0',
+                            //         'keterangan_transaksi' => (string) 'Angs. ' . $pinkel->kelompok->nama_kelompok . ' - [' . $pinkel->kelompok->d->nama_desa . '] (J)',
+                            //         'relasi' => $request->penyetor,,
+                            //         'jumlah' => str_replace(',', '', str_replace('.00', '', $angs_jasa)),
+                            //         'urutan' => '0',
+                            //         'id_user' => auth()->user()->id
+                            //     ];
+
+                            //     if ($request->jasa - $angs_jasa > 0) {
+                            //         $piutang_kredit = $jasa_kredit;
+                            //         if ($pinkel->jenis_pp == '1') {
+                            //             $piutang_kredit = '1.1.03.04';
+                            //         } elseif ($pinkel->jenis_pp == '2') {
+                            //             $piutang_kredit = '1.1.03.05';
+                            //         } else {
+                            //             $piutang_kredit = '1.1.03.06';
+                            //         }
+
+                            //         $piutang_jasa = $request->jasa - $angs_jasa;
+                            //         $transaksi[] = [
+                            //             'tgl_transaksi' => (string) $tgl_transaksi,
+                            //             'rekening_debit' => (string) $kas_umum,
+                            //             'rekening_kredit' => (string) $piutang_kredit,
+                            //             'idtp' => $idtp,
+                            //             'id_pinj' => $pinkel->id,
+                            //             'id_pinj_i' => '0',
+                            //             'keterangan_transaksi' => (string) 'Angs. ' . $pinkel->kelompok->nama_kelompok . ' - [' . $pinkel->kelompok->d->nama_desa . '] (J)',
+                            //             'relasi' => $request->penyetor,,
+                            //             'jumlah' => str_replace(',', '', str_replace('.00', '', $piutang_jasa)),
+                            //             'urutan' => '0',
+                            //             'id_user' => auth()->user()->id
+                            //         ];
+                            //     }
+                            // }
+                        }
+
+                        if ($request->denda > 0) {
+                            $transaksi[] = [
+                                'tgl_transaksi' => (string) $tgl_transaksi,
+                                'rekening_debit' => (string) $kas_umum,
+                                'rekening_kredit' => (string) $dend_kredit,
+                                'idtp' => $idtp,
+                                'id_pinj' => $pinkel->id,
+                                'id_pinj_i' => '0',
+                                'keterangan_transaksi' => (string) 'Denda. '.$pinkel->kelompok->nama_kelompok.' ('.$pinkel->id.')'.' ['.$pinkel->kelompok->d->nama_desa.']',
+                                'relasi' => $request->penyetor,
+                                'jumlah' => str_replace(',', '', str_replace('.00', '', $request->denda)),
+                                'urutan' => '0',
+                                'id_user' => auth()->user()->id,
+                            ];
+                        }
+                        foreach ($transaksi as &$baris) {
+                            $baris['kode'] = $kode;
+                        }
+                        unset($baris);
+                        Transaksi::insert($transaksi);
+
+                        return [
                             'idtp' => $idtp,
-                            'id_pinj' => $pinkel->id,
-                            'id_pinj_i' => '0',
-                            'keterangan_transaksi' => (string) 'Angs. (P) '.$pinkel->kelompok->nama_kelompok.' ('.$pinkel->id.')'.' ['.$pinkel->kelompok->d->nama_desa.']',
-                            'relasi' => $request->penyetor,
-                            'jumlah' => str_replace(',', '', str_replace('.00', '', $request->pokok)),
-                            'urutan' => '0',
-                            'id_user' => auth()->user()->id,
+                            'transaksi' => $transaksi,
                         ];
-                    }
-
-                    if ($request->jasa > 0) {
-                        // if ($request->jasa < $tunggakan_jasa) {
-                        //     if ($pinkel->jenis_pp == '1') {
-                        //         $jasa_kredit = '1.1.03.04';
-                        //     } elseif ($pinkel->jenis_pp == '2') {
-                        //         $jasa_kredit = '1.1.03.05';
-                        //     } else {
-                        //         $jasa_kredit = '1.1.03.06';
-                        //     }
-
-                        $transaksi[] = [
-                            'tgl_transaksi' => (string) $tgl_transaksi,
-                            'rekening_debit' => (string) $kas_umum,
-                            'rekening_kredit' => (string) $jasa_kredit,
-                            'idtp' => $idtp,
-                            'id_pinj' => $pinkel->id,
-                            'id_pinj_i' => '0',
-                            'keterangan_transaksi' => (string) 'Angs. (J) '.$pinkel->kelompok->nama_kelompok.' ('.$pinkel->id.')'.' ['.$pinkel->kelompok->d->nama_desa.']',
-                            'relasi' => $request->penyetor,
-                            'jumlah' => str_replace(',', '', str_replace('.00', '', $request->jasa)),
-                            'urutan' => '0',
-                            'id_user' => auth()->user()->id,
-                        ];
-                        // } else {
-                        //     $angs_jasa = ($request->jasa - $tunggakan_jasa > 0) ? ($request->jasa - $tunggakan_jasa) : $request->jasa;
-                        //     $transaksi[] = [
-                        //         'tgl_transaksi' => (string) $tgl_transaksi,
-                        //         'rekening_debit' => (string) $kas_umum,
-                        //         'rekening_kredit' => (string) $jasa_kredit,
-                        //         'idtp' => $idtp,
-                        //         'id_pinj' => $pinkel->id,
-                        //         'id_pinj_i' => '0',
-                        //         'keterangan_transaksi' => (string) 'Angs. ' . $pinkel->kelompok->nama_kelompok . ' - [' . $pinkel->kelompok->d->nama_desa . '] (J)',
-                        //         'relasi' => $request->penyetor,,
-                        //         'jumlah' => str_replace(',', '', str_replace('.00', '', $angs_jasa)),
-                        //         'urutan' => '0',
-                        //         'id_user' => auth()->user()->id
-                        //     ];
-
-                        //     if ($request->jasa - $angs_jasa > 0) {
-                        //         $piutang_kredit = $jasa_kredit;
-                        //         if ($pinkel->jenis_pp == '1') {
-                        //             $piutang_kredit = '1.1.03.04';
-                        //         } elseif ($pinkel->jenis_pp == '2') {
-                        //             $piutang_kredit = '1.1.03.05';
-                        //         } else {
-                        //             $piutang_kredit = '1.1.03.06';
-                        //         }
-
-                        //         $piutang_jasa = $request->jasa - $angs_jasa;
-                        //         $transaksi[] = [
-                        //             'tgl_transaksi' => (string) $tgl_transaksi,
-                        //             'rekening_debit' => (string) $kas_umum,
-                        //             'rekening_kredit' => (string) $piutang_kredit,
-                        //             'idtp' => $idtp,
-                        //             'id_pinj' => $pinkel->id,
-                        //             'id_pinj_i' => '0',
-                        //             'keterangan_transaksi' => (string) 'Angs. ' . $pinkel->kelompok->nama_kelompok . ' - [' . $pinkel->kelompok->d->nama_desa . '] (J)',
-                        //             'relasi' => $request->penyetor,,
-                        //             'jumlah' => str_replace(',', '', str_replace('.00', '', $piutang_jasa)),
-                        //             'urutan' => '0',
-                        //             'id_user' => auth()->user()->id
-                        //         ];
-                        //     }
-                        // }
-                    }
-
-                    if ($request->denda > 0) {
-                        $transaksi[] = [
-                            'tgl_transaksi' => (string) $tgl_transaksi,
-                            'rekening_debit' => (string) $kas_umum,
-                            'rekening_kredit' => (string) $dend_kredit,
-                            'idtp' => $idtp,
-                            'id_pinj' => $pinkel->id,
-                            'id_pinj_i' => '0',
-                            'keterangan_transaksi' => (string) 'Denda. '.$pinkel->kelompok->nama_kelompok.' ('.$pinkel->id.')'.' ['.$pinkel->kelompok->d->nama_desa.']',
-                            'relasi' => $request->penyetor,
-                            'jumlah' => str_replace(',', '', str_replace('.00', '', $request->denda)),
-                            'urutan' => '0',
-                            'id_user' => auth()->user()->id,
-                        ];
-                    }
-                    Transaksi::insert($transaksi);
-
-                    return [
-                        'idtp' => $idtp,
-                        'transaksi' => $transaksi,
-                    ];
+                    });
                 });
 
                 break;
@@ -2298,7 +2326,7 @@ class TransaksiController extends Controller
                     'id_user' => auth()->user()->id,
                 ];
             }
-            $reversal = Transaksi::insert($trx_reversal);
+            $reversal = KodeTransaksi::insert($trx_reversal);
 
             $pinjaman_anggota = $pinkel->pinjaman_anggota;
             foreach ($pinjaman_anggota as $pa) {
@@ -2334,7 +2362,7 @@ class TransaksiController extends Controller
             $kode_akun[$trx->rekening_debit] = $trx->rekening_debit;
             $kode_akun[$trx->rekening_kredit] = $trx->rekening_kredit;
 
-            $reversal = Transaksi::create([
+            $reversal = KodeTransaksi::buat([
                 'tgl_transaksi' => (string) date('Y-m-d'),
                 'rekening_debit' => (string) $trx->rekening_debit,
                 'rekening_kredit' => (string) $trx->rekening_kredit,

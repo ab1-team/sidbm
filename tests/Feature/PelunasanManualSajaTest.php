@@ -249,6 +249,7 @@ class PelunasanManualSajaTest extends TestCase
 
         Schema::create('transaksi_'.self::LOKASI, function (Blueprint $t) {
             $t->increments('idt');
+            $t->string('kode', 6)->nullable();
             $t->date('tgl_transaksi')->nullable();
             $t->string('rekening_debit')->nullable();
             $t->string('rekening_kredit')->nullable();
@@ -442,6 +443,11 @@ class PelunasanManualSajaTest extends TestCase
         $payload = json_decode($response->getContent(), true);
         $this->assertTrue($payload['success'] ?? false, 'Respons angsuran web harus sukses: '.$response->getContent());
         $this->assertMasihAktif();
+
+        $kodeBaru = DB::table('transaksi_'.self::LOKASI)->whereNotNull('kode')->pluck('kode')->all();
+        $this->assertNotEmpty($kodeBaru, 'Transaksi angsuran baru wajib memiliki kode.');
+        $this->assertCount(1, array_unique($kodeBaru), 'Baris angsuran dari satu aksi harus memakai satu kode.');
+        $this->assertMatchesRegularExpression('/^\d{2}0001$/', $kodeBaru[0], 'Kode angsuran pertama memakai urutan 0001.');
     }
 
     /** (a) Jalur API: cicilan penutup saldo pokok tetap A, tidak auto-lunas. */
@@ -469,6 +475,11 @@ class PelunasanManualSajaTest extends TestCase
         $payload = json_decode($response->getContent(), true);
         $this->assertTrue($payload['success'] ?? false, 'Respons angsuran API harus sukses: '.$response->getContent());
         $this->assertMasihAktif();
+
+        $kodeBaru = DB::table('transaksi_'.self::LOKASI)->whereNotNull('kode')->pluck('kode')->all();
+        $this->assertNotEmpty($kodeBaru, 'Transaksi angsuran baru wajib memiliki kode.');
+        $this->assertCount(1, array_unique($kodeBaru), 'Baris angsuran dari satu aksi harus memakai satu kode.');
+        $this->assertMatchesRegularExpression('/^\d{2}0001$/', $kodeBaru[0], 'Kode angsuran pertama memakai urutan 0001.');
     }
 
     /** (b) Aksi klik manual Validasi Lunas mengubah status menjadi L + tgl_lunas. */

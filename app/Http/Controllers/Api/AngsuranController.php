@@ -13,6 +13,7 @@ use App\Models\Rekening;
 use App\Models\RencanaAngsuran;
 use App\Models\Transaksi;
 use App\Models\User;
+use App\Services\KodeTransaksi;
 use App\Utils\Keuangan;
 use Dompdf\Dompdf;
 use Exception;
@@ -255,50 +256,53 @@ class AngsuranController extends Controller
         $maxRetries = 3;
         for ($retryCount = 0; $retryCount < $maxRetries; $retryCount++) {
             try {
-                $angsuran = DB::transaction(function () use ($data, $kasUmum, $rekening, $userId) {
-                    $idtp = Transaksi::where('idtp', '!=', 0)
-                        ->lockForUpdate()
-                        ->max('idtp') + 1;
+                $angsuran = KodeTransaksi::untukAksi(function ($kode) use ($data, $kasUmum, $rekening, $userId) {
+                    return DB::transaction(function () use ($data, $kasUmum, $rekening, $userId, $kode) {
+                        $idtp = Transaksi::where('idtp', '!=', 0)
+                            ->lockForUpdate()
+                            ->max('idtp') + 1;
 
-                    $transaksi = [];
-                    $baseTransaksi = [
-                        'tgl_transaksi' => $data['tanggal_angsuran'],
-                        'rekening_debit' => $kasUmum,
-                        'idtp' => $idtp,
-                        'id_pinj' => $data['id'],
-                        'id_pinj_i' => '0',
-                        'relasi' => $data['penyetor'],
-                        'urutan' => '0',
-                        'id_user' => $userId,
-                    ];
+                        $transaksi = [];
+                        $baseTransaksi = [
+                            'kode' => $kode,
+                            'tgl_transaksi' => $data['tanggal_angsuran'],
+                            'rekening_debit' => $kasUmum,
+                            'idtp' => $idtp,
+                            'id_pinj' => $data['id'],
+                            'id_pinj_i' => '0',
+                            'relasi' => $data['penyetor'],
+                            'urutan' => '0',
+                            'id_user' => $userId,
+                        ];
 
-                    if ($data['angsuran_pokok'] > 0) {
-                        $transaksi[] = array_merge($baseTransaksi, [
-                            'rekening_kredit' => $rekening['pokok'],
-                            'keterangan_transaksi' => 'Angs. (P) '.$data['keterangan_angsuran'],
-                            'jumlah' => $data['angsuran_pokok'],
-                        ]);
-                    }
+                        if ($data['angsuran_pokok'] > 0) {
+                            $transaksi[] = array_merge($baseTransaksi, [
+                                'rekening_kredit' => $rekening['pokok'],
+                                'keterangan_transaksi' => 'Angs. (P) '.$data['keterangan_angsuran'],
+                                'jumlah' => $data['angsuran_pokok'],
+                            ]);
+                        }
 
-                    if ($data['angsuran_jasa'] > 0) {
-                        $transaksi[] = array_merge($baseTransaksi, [
-                            'rekening_kredit' => $rekening['jasa'],
-                            'keterangan_transaksi' => 'Angs. (J) '.$data['keterangan_angsuran'],
-                            'jumlah' => $data['angsuran_jasa'],
-                        ]);
-                    }
+                        if ($data['angsuran_jasa'] > 0) {
+                            $transaksi[] = array_merge($baseTransaksi, [
+                                'rekening_kredit' => $rekening['jasa'],
+                                'keterangan_transaksi' => 'Angs. (J) '.$data['keterangan_angsuran'],
+                                'jumlah' => $data['angsuran_jasa'],
+                            ]);
+                        }
 
-                    if ($data['angsuran_denda'] > 0) {
-                        $transaksi[] = array_merge($baseTransaksi, [
-                            'rekening_kredit' => $rekening['denda'],
-                            'keterangan_transaksi' => 'Denda '.$data['keterangan_angsuran'],
-                            'jumlah' => $data['angsuran_denda'],
-                        ]);
-                    }
+                        if ($data['angsuran_denda'] > 0) {
+                            $transaksi[] = array_merge($baseTransaksi, [
+                                'rekening_kredit' => $rekening['denda'],
+                                'keterangan_transaksi' => 'Denda '.$data['keterangan_angsuran'],
+                                'jumlah' => $data['angsuran_denda'],
+                            ]);
+                        }
 
-                    Transaksi::insert($transaksi);
+                        Transaksi::insert($transaksi);
 
-                    return ['idtp' => $idtp, 'transaksi' => $transaksi];
+                        return ['idtp' => $idtp, 'transaksi' => $transaksi];
+                    });
                 });
 
                 break;
