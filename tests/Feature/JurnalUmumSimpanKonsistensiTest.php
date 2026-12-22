@@ -167,6 +167,15 @@ class JurnalUmumSimpanKonsistensiTest extends TestCase
             'id_user' => 1,
         ]);
         $this->assertDatabaseCount('transaksi_'.self::LOKASI, 2);
+        $this->assertDatabaseHas('transaksi_'.self::LOKASI, [
+            'idt' => 1,
+            'kode' => '190001',
+            'tgl_transaksi' => '2019-01-07',
+            'rekening_debit' => '1.1.01.01',
+            'rekening_kredit' => '4.1.01.01',
+            'jumlah' => 915000,
+            'keterangan_transaksi' => 'Transaksi lama tidak terkait',
+        ]);
         $this->assertDatabaseHas('activity_logs', [
             'id' => 1,
             'aksi' => 'insert',
@@ -187,6 +196,71 @@ class JurnalUmumSimpanKonsistensiTest extends TestCase
         foreach ([
             '07 Januari 2019', '915,000.00', 'Pendapatan Jasa Piutang SPP',
             'Transaksi lama tidak terkait', '/transaksi/dokumen/kuitansi/1',
+        ] as $unexpected) {
+            $this->assertStringNotContainsString($unexpected, $html);
+        }
+    }
+
+    public function test_simpan_berurutan_menampilkan_transaksi_dari_request_masing_masing(): void
+    {
+        $payload = [
+            'tgl_transaksi' => '22/12/2026',
+            'jenis_transaksi' => '2',
+            'sumber_dana' => '1.1.01.01',
+            'disimpan_ke' => '5.1.01.01',
+            'nominal' => '3,444,334.34',
+            'keterangan' => 'Pembayaran pertama Desember',
+            'relasi' => 'Penerima pertama',
+        ];
+
+        $pertama = $this->postJson('/transaksi', $payload);
+        $pertama->assertOk()->assertJsonPath('success', true);
+
+        $payload['nominal'] = '1,234.56';
+        $payload['keterangan'] = 'Pembayaran kedua Desember';
+        $payload['relasi'] = 'Penerima kedua';
+
+        $kedua = $this->postJson('/transaksi', $payload);
+        $kedua->assertOk()->assertJsonPath('success', true);
+
+        foreach ([
+            [2, '260001', 3444334.34, 'Pembayaran pertama Desember', 'Penerima pertama'],
+            [3, '260002', 1234.56, 'Pembayaran kedua Desember', 'Penerima kedua'],
+        ] as [$idt, $kode, $jumlah, $keterangan, $relasi]) {
+            $this->assertDatabaseHas('transaksi_'.self::LOKASI, [
+                'idt' => $idt,
+                'kode' => $kode,
+                'tgl_transaksi' => '2026-12-22',
+                'rekening_debit' => '5.1.01.01',
+                'rekening_kredit' => '1.1.01.01',
+                'jumlah' => $jumlah,
+                'keterangan_transaksi' => $keterangan,
+                'relasi' => $relasi,
+                'id_user' => 1,
+            ]);
+            $this->assertDatabaseHas('activity_logs', [
+                'aksi' => 'insert',
+                'tabel' => 'transaksi_'.self::LOKASI,
+                'record_id' => (string) $idt,
+            ]);
+        }
+        $this->assertDatabaseCount('transaksi_'.self::LOKASI, 3);
+        $this->assertDatabaseCount('activity_logs', 2);
+
+        $this->assertStringContainsString('Pembayaran pertama Desember', $pertama->json('view'));
+        $this->assertStringContainsString('/transaksi/dokumen/kuitansi/2', $pertama->json('view'));
+
+        $html = $kedua->json('view');
+        foreach ([
+            '22 Desember 2026', '1.1.01.01 - Kas Tunai', '5.1.01.01 - Beban Operasional',
+            'Pembayaran kedua Desember', '- Rp. 1,234.56', '+ Rp. 1,234.56',
+            '/transaksi/dokumen/kuitansi/3',
+        ] as $expected) {
+            $this->assertStringContainsString($expected, $html);
+        }
+        foreach ([
+            '07 Januari 2019', '915,000.00', 'Transaksi lama tidak terkait',
+            'Pembayaran pertama Desember', '3,444,334.34', '/transaksi/dokumen/kuitansi/2',
         ] as $unexpected) {
             $this->assertStringNotContainsString($unexpected, $html);
         }

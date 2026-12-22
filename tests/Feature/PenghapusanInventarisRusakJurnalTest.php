@@ -2,10 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\TransaksiController;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Session;
@@ -39,6 +37,14 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
 
     protected function setUp(): void
     {
+        set_error_handler(function (int $errno, string $errstr, string $errfile = '') {
+            if ($errno === E_DEPRECATED && str_contains($errfile, DIRECTORY_SEPARATOR.'vendor'.DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+
+            return false;
+        });
+
         parent::setUp();
 
         config([
@@ -51,8 +57,31 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
         $this->buildSchema();
         $this->seedData();
 
+        Schema::create('activity_logs', function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('kecamatan_id')->nullable();
+            $table->integer('aktor_id')->nullable();
+            foreach ([
+                'wilayah_nama', 'aktor_nama', 'aktor_username', 'aktor_guard',
+                'aksi', 'metode', 'tabel', 'entitas', 'record_id', 'data_lama',
+                'data_baru', 'kondisi', 'ip_address', 'user_agent', 'method',
+                'route', 'url', 'koneksi',
+            ] as $column) {
+                $table->text($column)->nullable();
+            }
+            $table->dateTime('created_at');
+        });
+
+        $this->withoutMiddleware();
         Session::put('lokasi', self::LOKASI);
         $this->actingAs(User::find(1));
+    }
+
+    protected function tearDown(): void
+    {
+        restore_error_handler();
+
+        parent::tearDown();
     }
 
     private function buildSchema(): void
@@ -197,12 +226,11 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
 
     private function submit(array $overrides = []): array
     {
-        $request = Request::create('/transaksi', 'POST', $this->payload($overrides));
-        $request->setLaravelSession(app('session.store'));
+        $this->assertDatabaseCount('activity_logs', 0);
+        $response = $this->postJson('/transaksi', $this->payload($overrides));
+        $response->assertOk()->assertJsonPath('success', true);
 
-        $response = app(TransaksiController::class)->store($request);
-
-        return json_decode($response->getContent(), true) ?? [];
+        return $response->json();
     }
 
     /** Penghapusan PENUH: 3 dari 3 unit → jurnal wajib ada. */
@@ -277,6 +305,18 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
 
         $baru = DB::table('inventaris_'.self::LOKASI)->where('id', '!=', self::ID_INV)->first();
         $this->assertSame('Baik', $baru->status, 'Revaluasi menghasilkan aset berstatus Baik');
+
+        $view = $hasil['view'];
+        foreach ([
+            '17 November 2026', '5.3.02.01', '1.2.02.03', '- Rp. 1.00', '+ Rp. 1.00',
+            'Penghapusan 3 unit', 'karena revaluasi', '/transaksi/dokumen/bm/1',
+        ] as $expected) {
+            $this->assertStringContainsString($expected, $view);
+        }
+        foreach (['4.3.01.01', 'Pendapatan revaluasi Aset', '899,999.00'] as $unexpected) {
+            $this->assertStringNotContainsString($unexpected, $view);
+        }
+        $this->assertGreaterThan(0, DB::table('activity_logs')->count());
     }
 
     /** Alasan `dijual` tetap memakai jurnal penjualan (kas + pendapatan lain). */
@@ -298,5 +338,18 @@ class PenghapusanInventarisRusakJurnalTest extends TestCase
         $kodeJual = $trx->pluck('kode')->all();
         $this->assertNotNull($kodeJual[0], 'Jurnal penjualan wajib punya kode.');
         $this->assertCount(1, array_unique($kodeJual), 'Penghapusan + penjualan satu aksi memakai satu kode.');
+
+        $view = $hasil['view'];
+        foreach ([
+            '17 November 2026', '1.1.01.01 - Kas', '4.2.01.04 - Pendapatan Penjualan Aset Tetap',
+            '- Rp. 500,000.00', '+ Rp. 500,000.00', 'Penjualan 3 unit',
+            '/transaksi/dokumen/kuitansi/2', '/transaksi/dokumen/bkm/2',
+        ] as $expected) {
+            $this->assertStringContainsString($expected, $view);
+        }
+        foreach (['5.3.02.01', '1.2.02.03', 'Beban Penghapusan', 'Rp. 1.00'] as $unexpected) {
+            $this->assertStringNotContainsString($unexpected, $view);
+        }
+        $this->assertGreaterThan(0, DB::table('activity_logs')->count());
     }
 }
