@@ -12,6 +12,7 @@ use App\Models\JenisLaporanPinjaman;
 use App\Models\JenisProdukPinjaman;
 use App\Models\Kecamatan;
 use App\Models\PinjamanKelompok;
+use App\Models\RealAngsuran;
 use App\Models\Rekening;
 use App\Models\Saldo;
 use App\Models\TandaTanganDokumen;
@@ -1678,8 +1679,35 @@ class PelaporanController extends Controller
         }
     }
 
+    private function isiRealisasiLpp($pinjaman, string $awal, string $awal_berikut): void
+    {
+        foreach ($pinjaman->chunk(500) as $chunk) {
+            $realisasi = RealAngsuran::query()
+                ->select('loan_id')
+                ->selectRaw('SUM(CASE WHEN tgl_transaksi < ? THEN realisasi_pokok ELSE 0 END) AS pokok_lalu', [$awal])
+                ->selectRaw('SUM(CASE WHEN tgl_transaksi < ? THEN realisasi_jasa ELSE 0 END) AS jasa_lalu', [$awal])
+                ->selectRaw('SUM(realisasi_pokok) AS pokok_ini, SUM(realisasi_jasa) AS jasa_ini')
+                ->whereIn('loan_id', $chunk->pluck('id')->all())
+                ->where('tgl_transaksi', '<', $awal_berikut)
+                ->groupBy('loan_id')
+                ->get()->keyBy('loan_id');
+
+            foreach ($chunk as $pinkel) {
+                $real = $realisasi->get($pinkel->id);
+                $pinkel->lpp_real_bulan_lalu_pokok = $real->pokok_lalu ?? 0;
+                $pinkel->lpp_real_bulan_lalu_jasa = $real->jasa_lalu ?? 0;
+                $pinkel->lpp_real_sd_ini_pokok = $real->pokok_ini ?? 0;
+                $pinkel->lpp_real_sd_ini_jasa = $real->jasa_ini ?? 0;
+            }
+        }
+    }
+
     private function pinjaman_per_kelompok(array $data)
     {
+        $data['tgl_kondisi'] = date('Y-m-t', strtotime($data['tahun'].'-'.$data['bulan'].'-01'));
+        $data['awal'] = date('Y-m-01', strtotime($data['tgl_kondisi']));
+        $data['awal_berikut'] = date('Y-m-d', strtotime($data['awal'].' +1 month'));
+
         $data['lpp'] = 'Bulan';
         $thn = $data['tahun'];
         $bln = $data['bulan'];
@@ -1706,10 +1734,12 @@ class PelaporanController extends Controller
                     ->join('desa', $tb_kel.'.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
                     ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%'.$data['tahun'].'-'.$data['bulan'].'-%');
+                        $query->where('tgl_transaksi', '>=', $data['awal'])
+                            ->where('tgl_transaksi', '<', $data['awal_berikut']);
                     }], 'realisasi_pokok')
                     ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%'.$data['tahun'].'-'.$data['bulan'].'-%');
+                        $query->where('tgl_transaksi', '>=', $data['awal'])
+                            ->where('tgl_transaksi', '<', $data['awal_berikut']);
                     }], 'realisasi_jasa')
                     ->where($tb_pinkel.'.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
@@ -1752,11 +1782,15 @@ class PelaporanController extends Controller
             },
         ])->get();
 
+        $this->isiRealisasiLpp($data['jenis_pp']->flatMap->pinjaman_kelompok, $data['awal'], $data['awal_berikut']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn.'-01-01'],
             ['status', 'L'],
             ['sistem_angsuran', '!=', '12'],
         ])->with('saldo', 'target')->get();
+
+        $this->isiRealisasiLpp($data['lunas'], $thn.'-01-01', ((int) $thn + 1).'-01-01');
 
         $view = view('pelaporan.view.perkembangan_piutang.lpp_kelompok', $data)->render();
 
@@ -1789,6 +1823,8 @@ class PelaporanController extends Controller
         $data['tgl_lalu'] = $data['tahun'].'-'.$data['bulan'].'-01';
         $data['week_start'] = date('Y-m-d', strtotime('last Sunday', strtotime($tgl)));
         $data['week_end'] = date('Y-m-d', strtotime('next Saturday', strtotime($data['week_start'])));
+        $data['awal'] = $data['week_start'];
+        $data['awal_berikut'] = date('Y-m-d', strtotime($data['awal'].' +7 days'));
 
         $minggu_awal = str_pad(date('d', strtotime($data['week_start'])), 2, '0', STR_PAD_LEFT);
         $minggu_akhir = str_pad(date('d', strtotime($data['week_end'])), 2, '0', STR_PAD_LEFT);
@@ -1806,10 +1842,12 @@ class PelaporanController extends Controller
                     ->join('desa', $tb_kel.'.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
                     ->withSum(['real' => function ($query) use ($data) {
-                        $query->whereBetween('tgl_transaksi', [$data['week_start'], $data['week_end']]);
+                        $query->where('tgl_transaksi', '>=', $data['awal'])
+                            ->where('tgl_transaksi', '<', $data['awal_berikut']);
                     }], 'realisasi_pokok')
                     ->withSum(['real' => function ($query) use ($data) {
-                        $query->whereBetween('tgl_transaksi', [$data['week_start'], $data['week_end']]);
+                        $query->where('tgl_transaksi', '>=', $data['awal'])
+                            ->where('tgl_transaksi', '<', $data['awal_berikut']);
                     }], 'realisasi_jasa')
                     ->where($tb_pinkel.'.sistem_angsuran', '=', '12')->where(function ($query) use ($data) {
                         $query->where([
@@ -1845,18 +1883,22 @@ class PelaporanController extends Controller
                     ->orderBy($tb_pinkel.'.tgl_cair', 'ASC');
             },
             'pinjaman_kelompok.saldo' => function ($query) use ($data) {
-                $query->where('tgl_transaksi', '<', $data['week_end']);
+                $query->where('tgl_transaksi', '<=', $data['week_end']);
             },
             'pinjaman_kelompok.target' => function ($query) use ($data) {
                 $query->where('jatuh_tempo', '<', $data['week_end']);
             },
         ])->get();
 
+        $this->isiRealisasiLpp($data['jenis_pp']->flatMap->pinjaman_kelompok, $data['awal'], $data['awal_berikut']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn.'-01-01'],
             ['status', 'L'],
             ['sistem_angsuran', '12'],
         ])->with('saldo', 'target')->get();
+
+        $this->isiRealisasiLpp($data['lunas'], $thn.'-01-01', ((int) $thn + 1).'-01-01');
 
         $view = view('pelaporan.view.perkembangan_piutang.lpp_kelompok', $data)->render();
 
@@ -1873,6 +1915,10 @@ class PelaporanController extends Controller
 
     private function pinjaman_per_desa(array $data)
     {
+        $data['tgl_kondisi'] = date('Y-m-t', strtotime($data['tahun'].'-'.$data['bulan'].'-01'));
+        $data['awal'] = date('Y-m-01', strtotime($data['tgl_kondisi']));
+        $data['awal_berikut'] = date('Y-m-d', strtotime($data['awal'].' +1 month'));
+
         $data['lpp'] = 'Bulan';
         $thn = $data['tahun'];
         $bln = $data['bulan'];
@@ -1897,10 +1943,12 @@ class PelaporanController extends Controller
                     ->join('desa', $tb_kel.'.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
                     ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%'.$data['tahun'].'-'.$data['bulan'].'-%');
+                        $query->where('tgl_transaksi', '>=', $data['awal'])
+                            ->where('tgl_transaksi', '<', $data['awal_berikut']);
                     }], 'realisasi_pokok')
                     ->withSum(['real' => function ($query) use ($data) {
-                        $query->where('tgl_transaksi', 'LIKE', '%'.$data['tahun'].'-'.$data['bulan'].'-%');
+                        $query->where('tgl_transaksi', '>=', $data['awal'])
+                            ->where('tgl_transaksi', '<', $data['awal_berikut']);
                     }], 'realisasi_jasa')
                     ->where($tb_pinkel.'.sistem_angsuran', '!=', '12')->where(function ($query) use ($data) {
                         $query->where([
@@ -1943,11 +1991,15 @@ class PelaporanController extends Controller
             },
         ])->get();
 
+        $this->isiRealisasiLpp($data['jenis_pp']->flatMap->pinjaman_kelompok, $data['awal'], $data['awal_berikut']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn.'-01-01'],
             ['status', 'L'],
             ['sistem_angsuran', '!=', '12'],
         ])->with('saldo', 'target')->get();
+
+        $this->isiRealisasiLpp($data['lunas'], $thn.'-01-01', ((int) $thn + 1).'-01-01');
 
         $view = view('pelaporan.view.perkembangan_piutang.lpp_desa', $data)->render();
 
@@ -1979,6 +2031,8 @@ class PelaporanController extends Controller
 
         $data['week_start'] = date('Y-m-d', strtotime('last Sunday', strtotime($tgl)));
         $data['week_end'] = date('Y-m-d', strtotime('next Saturday', strtotime($data['week_start'])));
+        $data['awal'] = $data['week_start'];
+        $data['awal_berikut'] = date('Y-m-d', strtotime($data['awal'].' +7 days'));
 
         $minggu_awal = str_pad(date('d', strtotime($data['week_start'])), 2, '0', STR_PAD_LEFT);
         $minggu_akhir = str_pad(date('d', strtotime($data['week_end'])), 2, '0', STR_PAD_LEFT);
@@ -1996,10 +2050,12 @@ class PelaporanController extends Controller
                     ->join('desa', $tb_kel.'.desa', '=', 'desa.kd_desa')
                     ->join('sebutan_desa', 'sebutan_desa.id', '=', 'desa.sebutan')
                     ->withSum(['real' => function ($query) use ($data) {
-                        $query->whereBetween('tgl_transaksi', [$data['week_start'], $data['week_end']]);
+                        $query->where('tgl_transaksi', '>=', $data['awal'])
+                            ->where('tgl_transaksi', '<', $data['awal_berikut']);
                     }], 'realisasi_pokok')
                     ->withSum(['real' => function ($query) use ($data) {
-                        $query->whereBetween('tgl_transaksi', [$data['week_start'], $data['week_end']]);
+                        $query->where('tgl_transaksi', '>=', $data['awal'])
+                            ->where('tgl_transaksi', '<', $data['awal_berikut']);
                     }], 'realisasi_jasa')
                     ->where($tb_pinkel.'.sistem_angsuran', '=', '12')->where(function ($query) use ($data) {
                         $query->where([
@@ -2042,11 +2098,15 @@ class PelaporanController extends Controller
             },
         ])->get();
 
+        $this->isiRealisasiLpp($data['jenis_pp']->flatMap->pinjaman_kelompok, $data['awal'], $data['awal_berikut']);
+
         $data['lunas'] = PinjamanKelompok::where([
             ['tgl_lunas', '<', $thn.'-01-01'],
             ['status', 'L'],
             ['sistem_angsuran', '=', '12'],
         ])->with('saldo', 'target')->get();
+
+        $this->isiRealisasiLpp($data['lunas'], $thn.'-01-01', ((int) $thn + 1).'-01-01');
 
         $view = view('pelaporan.view.perkembangan_piutang.lpp_desa', $data)->render();
 

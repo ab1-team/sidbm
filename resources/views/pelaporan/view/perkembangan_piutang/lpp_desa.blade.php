@@ -223,12 +223,12 @@
                         $j_alokasi += $pinkel->alokasi;
                         $j_target_pokok += $target_pokok;
                         $j_target_jasa += $target_jasa;
-                        $j_real_bl_pokok += $sum_pokok - $pinkel->real_sum_realisasi_pokok;
-                        $j_real_bl_jasa += $sum_jasa - $pinkel->real_sum_realisasi_jasa;
-                        $j_real_pokok += $pinkel->real_sum_realisasi_pokok;
-                        $j_real_jasa += $pinkel->real_sum_realisasi_jasa;
-                        $j_real_bi_pokok += $sum_pokok;
-                        $j_real_bi_jasa += $sum_jasa;
+                        $j_real_bl_pokok += ($pinkel->lpp_real_bulan_lalu_pokok ?? ($sum_pokok - ($pinkel->real_sum_realisasi_pokok ?? 0)));
+                        $j_real_bl_jasa += ($pinkel->lpp_real_bulan_lalu_jasa ?? ($sum_jasa - ($pinkel->real_sum_realisasi_jasa ?? 0)));
+                        $j_real_pokok += $pinkel->real_sum_realisasi_pokok ?? 0;
+                        $j_real_jasa += $pinkel->real_sum_realisasi_jasa ?? 0;
+                        $j_real_bi_pokok += $pinkel->lpp_real_sd_ini_pokok ?? $sum_pokok;
+                        $j_real_bi_jasa += $pinkel->lpp_real_sd_ini_jasa ?? $sum_jasa;
                         $j_saldo_pokok += $saldo_pokok;
                         $j_saldo_jasa += $saldo_jasa;
                         $j_tunggakan_pokok += $tunggakan_pokok;
@@ -315,11 +315,11 @@
                                 }
 
                                 if ($ln->saldo) {
-                                    $tl_real_bl_pokok += $ln->saldo->sum_pokok;
-                                    $tl_real_bl_jasa += $ln->saldo->sum_jasa;
+                                    $tl_real_bl_pokok += $ln->lpp_real_sd_ini_pokok ?? $ln->saldo->sum_pokok;
+                                    $tl_real_bl_jasa += $ln->lpp_real_sd_ini_jasa ?? $ln->saldo->sum_jasa;
 
-                                    $tl_real_bi_pokok += $ln->saldo->sum_pokok;
-                                    $tl_real_bi_jasa += $ln->saldo->sum_jasa;
+                                    $tl_real_bi_pokok += $ln->lpp_real_sd_ini_pokok ?? $ln->saldo->sum_pokok;
+                                    $tl_real_bi_jasa += $ln->lpp_real_sd_ini_jasa ?? $ln->saldo->sum_jasa;
 
                                     $tl_saldo_pokok += $ln->saldo->saldo_pokok;
                                     $tl_saldo_jasa += $ln->saldo->saldo_jasa;
