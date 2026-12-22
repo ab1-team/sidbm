@@ -110,7 +110,9 @@ class KodeTransaksi
         return self::untukAksi(function (string $kode) use ($data) {
             $data['kode'] = $kode;
 
-            return Transaksi::create($data);
+            Transaksi::create($data);
+
+            return Transaksi::where('kode', $kode)->orderByDesc('idt')->firstOrFail();
         }, $tahun);
     }
 

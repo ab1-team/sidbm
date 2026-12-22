@@ -895,6 +895,8 @@ class TransaksiController extends Controller
         // lalu response tetap success:true dengan view kosong. Sekarang
         // cabang rusak memakai jalur normal di atas, jadi $transaksi ada.
 
+        $transaksi = Transaksi::where('kode', $kode)->orderBy('idt', 'ASC')->firstOrFail();
+
         return [
             'transaksi' => $transaksi,
             'msg' => $msg,

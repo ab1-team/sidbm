@@ -129,8 +129,20 @@ class ActivityLogRecorder
         ];
 
         $logTable = (new ActivityLog)->getTable();
+        $logConn = DB::connection($connectionName);
+        $restoreInsertId = in_array($logConn->getDriverName(), ['mysql', 'mariadb'], true);
+        $previousInsertId = $restoreInsertId ? $logConn->getPdo()->lastInsertId() : null;
 
-        DB::connection($connectionName)->table($logTable)->insert($row);
+        try {
+            $logConn->table($logTable)->insert($row);
+        } finally {
+            if ($restoreInsertId && (int) $previousInsertId > 0) {
+                try {
+                    $logConn->selectOne('SELECT LAST_INSERT_ID(?)', [(int) $previousInsertId], false);
+                } catch (Throwable $e) {
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------------
