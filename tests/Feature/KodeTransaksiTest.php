@@ -144,7 +144,8 @@ class KodeTransaksiTest extends TestCase
         $ketiga = KodeTransaksi::buat($this->payload());
 
         $this->assertSame('260001', $kodeAksi);
-        $this->assertSame('260002', $ketiga->kode);
+        $this->assertSame('260002', DB::table('transaksi_'.self::LOKASI)->where('idt', 3)->value('kode'));
+        $this->assertSame('260003', $ketiga->kode);
         $this->assertSame([
             '260001', '260001',
             '260002', '260002', '260002',
