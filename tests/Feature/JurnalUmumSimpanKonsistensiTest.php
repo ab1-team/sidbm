@@ -14,6 +14,14 @@ class JurnalUmumSimpanKonsistensiTest extends TestCase
 
     protected function setUp(): void
     {
+        set_error_handler(function (int $errno, string $errstr, string $errfile = '') {
+            if ($errno === E_DEPRECATED && str_contains($errfile, DIRECTORY_SEPARATOR.'vendor'.DIRECTORY_SEPARATOR)) {
+                return true;
+            }
+
+            return false;
+        });
+
         parent::setUp();
 
         config([
@@ -55,6 +63,19 @@ class JurnalUmumSimpanKonsistensiTest extends TestCase
             $table->timestamps();
             $table->softDeletes();
         });
+        Schema::create('inventaris_'.self::LOKASI, function (Blueprint $table) {
+            $table->increments('id');
+            $table->integer('lokasi');
+            $table->string('nama_barang');
+            $table->date('tgl_beli');
+            $table->integer('unit');
+            $table->decimal('harsat', 18, 2);
+            $table->integer('umur_ekonomis');
+            $table->integer('jenis');
+            $table->integer('kategori');
+            $table->string('status');
+            $table->date('tgl_validasi');
+        });
 
         DB::table('users')->insert(['id' => 1, 'name' => 'Uji Jurnal', 'lokasi' => self::LOKASI]);
         DB::table('kecamatan')->insert(['id' => self::LOKASI, 'tgl_pakai' => '2018-01-01']);
@@ -62,6 +83,10 @@ class JurnalUmumSimpanKonsistensiTest extends TestCase
             ['kode_akun' => '1.1.01.01', 'nama_akun' => 'Kas Tunai'],
             ['kode_akun' => '4.1.01.01', 'nama_akun' => 'Pendapatan Jasa Piutang SPP'],
             ['kode_akun' => '5.1.01.01', 'nama_akun' => 'Beban Operasional'],
+            ['kode_akun' => '1.2.02.03', 'nama_akun' => 'Akumulasi Penyusutan Inventaris'],
+            ['kode_akun' => '5.3.02.01', 'nama_akun' => 'Beban Penghapusan Aset Tetap'],
+            ['kode_akun' => '4.2.01.04', 'nama_akun' => 'Pendapatan Penjualan Aset Tetap'],
+            ['kode_akun' => '4.3.01.01', 'nama_akun' => 'Pendapatan Revaluasi Aset'],
         ]);
         DB::table('transaksi_'.self::LOKASI)->insert([
             'idt' => 1,
@@ -72,6 +97,19 @@ class JurnalUmumSimpanKonsistensiTest extends TestCase
             'keterangan_transaksi' => 'Transaksi lama tidak terkait',
             'jumlah' => 915000,
             'id_user' => 1,
+        ]);
+        DB::table('inventaris_'.self::LOKASI)->insert([
+            'id' => 15,
+            'lokasi' => self::LOKASI,
+            'nama_barang' => 'Kursi Uji',
+            'tgl_beli' => '2019-01-07',
+            'unit' => 3,
+            'harsat' => 300000,
+            'umur_ekonomis' => 48,
+            'jenis' => 2,
+            'kategori' => 3,
+            'status' => 'Baik',
+            'tgl_validasi' => '2019-01-07',
         ]);
 
         Schema::create('activity_logs', function (Blueprint $table) {
@@ -93,6 +131,13 @@ class JurnalUmumSimpanKonsistensiTest extends TestCase
         $this->withSession(['lokasi' => self::LOKASI]);
         $this->actingAs(User::findOrFail(1));
         $this->travelTo(now()->setDate(2026, 12, 22));
+    }
+
+    protected function tearDown(): void
+    {
+        restore_error_handler();
+
+        parent::tearDown();
     }
 
     public function test_simpan_jurnal_menampilkan_input_bukan_transaksi_lama(): void
@@ -144,6 +189,118 @@ class JurnalUmumSimpanKonsistensiTest extends TestCase
             'Transaksi lama tidak terkait', '/transaksi/dokumen/kuitansi/1',
         ] as $unexpected) {
             $this->assertStringNotContainsString($unexpected, $html);
+        }
+    }
+
+    public function test_simpan_inventaris_dijual_menampilkan_jurnal_penjualan_dengan_activity_logs(): void
+    {
+        $response = $this->postJson('/transaksi', $this->payloadInventaris('dijual'));
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('msg', 'Penjualan 1 unit Kursi Uji');
+        $this->assertDatabaseHas('transaksi_'.self::LOKASI, [
+            'idt' => 3,
+            'kode' => '260001',
+            'tgl_transaksi' => '2026-12-22',
+            'rekening_debit' => '1.1.01.01',
+            'rekening_kredit' => '4.2.01.04',
+            'jumlah' => 900000,
+            'keterangan_transaksi' => 'Penjualan 1 unit Kursi Uji (15)',
+            'relasi' => 'Pembeli uji',
+            'id_user' => 1,
+        ]);
+        $this->assertJurnalInventarisTercatat('dijual', '4.2.01.04', 900000);
+
+        $html = $response->json('view');
+        foreach ([
+            '22 Desember 2026', '1.1.01.01 - Kas Tunai',
+            '4.2.01.04 - Pendapatan Penjualan Aset Tetap',
+            'Penjualan 1 unit Kursi Uji (15)',
+            '- Rp. 900,000.00', '+ Rp. 900,000.00',
+            '/transaksi/dokumen/kuitansi/3', '/transaksi/dokumen/bkm/3',
+        ] as $expected) {
+            $this->assertStringContainsString($expected, $html);
+        }
+        foreach ([
+            '07 Januari 2019', '915,000.00', 'Transaksi lama tidak terkait',
+            'Penghapusan 1 unit Kursi Uji', 'Beban Penghapusan Aset Tetap',
+            'Rp. 1.00', '/transaksi/dokumen/bm/2',
+        ] as $unexpected) {
+            $this->assertStringNotContainsString($unexpected, $html);
+        }
+    }
+
+    public function test_simpan_inventaris_revaluasi_tetap_menampilkan_jurnal_penghapusan_dengan_activity_logs(): void
+    {
+        $response = $this->postJson('/transaksi', $this->payloadInventaris('revaluasi'));
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('msg', 'Penghapusan 1 unit Kursi Uji karena revaluasi');
+        $this->assertJurnalInventarisTercatat('revaluasi', '4.3.01.01', 899999);
+
+        $html = $response->json('view');
+        foreach ([
+            '22 Desember 2026', '5.3.02.01 - Beban Penghapusan Aset Tetap',
+            '1.2.02.03 - Akumulasi Penyusutan Inventaris',
+            'Penghapusan 1 unit Kursi Uji (15) karena revaluasi',
+            '- Rp. 1.00', '+ Rp. 1.00', '/transaksi/dokumen/bm/2',
+        ] as $expected) {
+            $this->assertStringContainsString($expected, $html);
+        }
+        foreach ([
+            '07 Januari 2019', '915,000.00', 'Transaksi lama tidak terkait',
+            'Pendapatan Revaluasi Aset', '899,999.00', '900,000.00',
+            '/transaksi/dokumen/bkm/3', '/transaksi/dokumen/kuitansi/',
+        ] as $unexpected) {
+            $this->assertStringNotContainsString($unexpected, $html);
+        }
+    }
+
+    private function payloadInventaris(string $alasan): array
+    {
+        return [
+            'tgl_transaksi' => '22/12/2026',
+            'jenis_transaksi' => '2',
+            'sumber_dana' => '1.2.02.03',
+            'disimpan_ke' => '5.3.02.01',
+            'nama_barang' => '15#3#1',
+            'alasan' => $alasan,
+            'unit' => '1',
+            'harsat' => '1',
+            'harga_jual' => '900,000.00',
+            '_nilai_buku' => '1',
+            'relasi' => 'Pembeli uji',
+        ];
+    }
+
+    private function assertJurnalInventarisTercatat(string $alasan, string $rekeningKredit, int $jumlah): void
+    {
+        $this->assertDatabaseCount('transaksi_'.self::LOKASI, 3);
+        $this->assertDatabaseHas('transaksi_'.self::LOKASI, [
+            'idt' => 2,
+            'kode' => '260001',
+            'tgl_transaksi' => '2026-12-22',
+            'rekening_debit' => '5.3.02.01',
+            'rekening_kredit' => '1.2.02.03',
+            'jumlah' => 1,
+            'keterangan_transaksi' => 'Penghapusan 1 unit Kursi Uji (15) karena '.$alasan,
+        ]);
+        $this->assertDatabaseHas('transaksi_'.self::LOKASI, [
+            'idt' => 3,
+            'kode' => '260001',
+            'tgl_transaksi' => '2026-12-22',
+            'rekening_debit' => '1.1.01.01',
+            'rekening_kredit' => $rekeningKredit,
+            'jumlah' => $jumlah,
+        ]);
+        foreach ([2, 3] as $idt) {
+            $this->assertDatabaseHas('activity_logs', [
+                'aksi' => 'insert',
+                'tabel' => 'transaksi_'.self::LOKASI,
+                'record_id' => (string) $idt,
+            ]);
         }
     }
 }
