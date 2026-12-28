@@ -215,6 +215,10 @@ class PelaporanController extends Controller
                     'title' => 'Perubahan Ekuitas',
                     'value' => 'LPM_tutup_buku',
                 ],
+                [
+                    'title' => 'Perubahan Modal',
+                    'value' => 'perubahan_modal_tutup_buku',
+                ],
             ];
         }
 
@@ -4171,6 +4175,44 @@ class PelaporanController extends Controller
         ])->get();
 
         $view = view('pelaporan.view.tutup_buku.perubahan_modal', $data)->render();
+
+        if ($data['type'] == 'pdf') {
+            $paperSize = session::get('lokasi') == 109 ? [0, 0, 595.28, 935.43] : 'A4';
+
+            $pdf = PDF::loadHTML($view)->setPaper($paperSize, 'portrait');
+
+            return $pdf->stream();
+        } else {
+            return $view;
+        }
+    }
+
+    private function perubahan_modal_tutup_buku(array $data)
+    {
+        $data['laporan'] = 'Laporan Perubahan Modal';
+        $keuangan = new Keuangan;
+
+        $thn = $data['tahun'];
+        $bln = 1;
+        $hari = 1;
+
+        $tgl = $thn.'-'.$bln.'-'.$hari;
+        $data['tanggal_kondisi'] = Tanggal::tglLatin(date('Y-m-d', strtotime($tgl)));
+        $data['sub_judul'] = 'Awal Tahun '.Tanggal::tahun($tgl);
+        $data['tgl'] = Tanggal::namaBulan($tgl).' '.Tanggal::tahun($tgl);
+
+        $data['keuangan'] = $keuangan;
+        $data['rekening'] = Rekening::where('lev1', '3')->where(function ($query) use ($data) {
+            $query->whereNull('tgl_nonaktif')->orwhere('tgl_nonaktif', '>', $data['tgl_kondisi']);
+        })->with([
+            'kom_saldo' => function ($query) use ($data) {
+                $query->where('tahun', $data['tahun'])->where(function ($query) use ($data) {
+                    $query->where('bulan', '0')->orwhere('bulan', $data['bulan']);
+                });
+            },
+        ])->get();
+
+        $view = view('pelaporan.view.tutup_buku.perubahan_modal_laporan', $data)->render();
 
         if ($data['type'] == 'pdf') {
             $paperSize = session::get('lokasi') == 109 ? [0, 0, 595.28, 935.43] : 'A4';
