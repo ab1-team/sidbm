@@ -1463,6 +1463,46 @@ class Keuangan
         ];
     }
 
+    public function rekapPembagianLabaDesa($kodeDesa, $tahunLaporan): array
+    {
+        $kodeDesa = collect($kodeDesa)->all();
+
+        return $this->rekapPembagianLaba($kodeDesa, $tahunLaporan, $kodeDesa, fn ($saldo) => $saldo->kode_akun);
+    }
+
+    public function rekapPembagianLabaKec($kdKec, $tahunLaporan): array
+    {
+        return $this->rekapPembagianLaba([$kdKec], $tahunLaporan, range(1, 6), fn ($saldo) => (int) substr($saldo->id, -1));
+    }
+
+    private function rekapPembagianLaba(array $kodeAkun, $tahunLaporan, array $kelompok, callable $kunci): array
+    {
+        $rekap = array_fill_keys($kelompok, [
+            'sampai_tahun_lalu' => 0,
+            'tahun_terakhir' => 0,
+            'total' => 0,
+        ]);
+        $saldoAwal = Saldo::whereIn('kode_akun', $kodeAkun)
+            ->where('bulan', 0)
+            ->where('tahun', '<=', $tahunLaporan)
+            ->orderBy('tahun')->orderBy('id')
+            ->get(['id', 'kode_akun', 'tahun', 'kredit']);
+
+        foreach ($saldoAwal as $saldo) {
+            $key = $kunci($saldo);
+            if (! isset($rekap[$key])) {
+                continue;
+            }
+
+            $tahunAlokasi = $saldo->tahun - 1;
+            $kolom = $tahunAlokasi == $tahunLaporan - 1 ? 'tahun_terakhir' : 'sampai_tahun_lalu';
+            $rekap[$key][$kolom] += (float) $saldo->kredit;
+            $rekap[$key]['total'] = $rekap[$key]['sampai_tahun_lalu'] + $rekap[$key]['tahun_terakhir'];
+        }
+
+        return $rekap;
+    }
+
     public function sumPembagianLabaDesa($desa)
     {
         $saldo_debit = 0;

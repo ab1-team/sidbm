@@ -6,45 +6,13 @@
     $calk = json_decode($kec->calk, true);
     $peraturan_desa = $calk['peraturan_desa'];
 
-    $calk = [
-        '0' => [
-            'th_lalu' => 0,
-            'th_ini' => 0,
-        ],
-        '1' => [
-            'th_lalu' => 0,
-            'th_ini' => 0,
-        ],
-        '2' => [
-            'th_lalu' => 0,
-            'th_ini' => 0,
-        ],
-        '3' => [
-            'th_lalu' => 0,
-            'th_ini' => 0,
-        ],
-        '4' => [
-            'th_lalu' => 0,
-            'th_ini' => 0,
-        ],
-        '5' => [
-            'th_lalu' => 0,
-            'th_ini' => 0,
-        ],
-    ];
-
-    $i = 0;
-    foreach ($saldo_calk as $_saldo) {
-        $calk["$i"]['th_lalu'] = floatval($_saldo->debit);
-
-        if ($tgl_kondisi >= $tgl_mad) {
-            $calk["$i"]['th_ini'] = floatval($_saldo->kredit);
-        }
-
-        $i++;
+    $calk = [];
+    foreach ($rekap_masyarakat as $urut => $alokasi) {
+        $calk[$urut - 1] = [
+            'th_lalu' => $alokasi['sampai_tahun_lalu'],
+            'th_ini' => $tgl_kondisi >= $tgl_mad ? $alokasi['tahun_terakhir'] : 0,
+        ];
     }
-
-    $rek_alokasi_laba = ['2.1.04.01', '2.1.04.02', '2.1.04.03'];
 @endphp
 
 @extends('pelaporan.layout.base')
@@ -374,16 +342,9 @@
 
                                         @foreach ($kec->desa as $desa)
                                             @php
-                                                $laba_th_lalu = 0;
-                                                $laba_th_ini = 0;
-                                                if ($desa->saldo) {
-                                                    $laba = $keuangan->sumPembagianLabaDesa($desa);
-
-                                                    $laba_th_lalu = floatval($laba['debit']);
-                                                    if ($tgl_kondisi >= $tgl_mad) {
-                                                        $laba_th_ini = floatval($laba['kredit']);
-                                                    }
-                                                }
+                                                $laba = $rekap_pades[$desa->kode_desa];
+                                                $laba_th_lalu = $laba['sampai_tahun_lalu'];
+                                                $laba_th_ini = $tgl_kondisi >= $tgl_mad ? $laba['tahun_terakhir'] : 0;
                                             @endphp
 
                                             <tr>

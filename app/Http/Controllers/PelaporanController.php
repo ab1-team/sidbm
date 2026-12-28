@@ -760,10 +760,8 @@ class PelaporanController extends Controller
             ['lokasi', str_replace('_', '', config('tenant.suffix'))],
         ])->aktif()->first();
 
-        $data['saldo_calk'] = Saldo::where([
-            ['kode_akun', $data['kec']->kd_kec],
-            ['tahun', $thn],
-        ])->get();
+        $data['rekap_pades'] = $keuangan->rekapPembagianLabaDesa($data['kec']->desa->pluck('kode_desa'), $thn);
+        $data['rekap_masyarakat'] = $keuangan->rekapPembagianLabaKec($data['kec']->kd_kec, $thn);
 
         $calk = json_decode($data['kec']->calk, true);
         $data['pointA'] = $calk['calk']['A'] ?? '';
@@ -4079,10 +4077,8 @@ class PelaporanController extends Controller
             ['lokasi', str_replace('_', '', config('tenant.suffix'))],
         ])->aktif()->first();
 
-        $data['saldo_calk'] = Saldo::where([
-            ['kode_akun', $data['kec']->kd_kec],
-            ['tahun', $thn],
-        ])->get();
+        $data['rekap_pades'] = $keuangan->rekapPembagianLabaDesa($data['kec']->desa->pluck('kode_desa'), $thn);
+        $data['rekap_masyarakat'] = $keuangan->rekapPembagianLabaKec($data['kec']->kd_kec, $thn);
 
         $calk = json_decode($data['kec']->calk, true);
         $data['pointA'] = $calk['calk']['A'] ?? '';
