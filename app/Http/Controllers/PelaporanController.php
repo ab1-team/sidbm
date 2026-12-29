@@ -3901,11 +3901,14 @@ class PelaporanController extends Controller
         $data['surplus'] = $keuangan->laba_rugi(($data['tahun'] - 1).'-13-00');
         $data['rekening'] = Rekening::where('kode_akun', 'like', '2.1.04%')->where(function ($query) use ($data) {
             $query->whereNull('tgl_nonaktif')->orwhere('tgl_nonaktif', '>', $data['tgl_kondisi']);
-        })->with([
-            'saldo' => function ($query) use ($data) {
-                $query->where('tahun', $data['tahun_tb']);
-            },
-        ])->get();
+        })->orderBy('kode_akun', 'ASC')->get();
+        $data['saldo_alokasi'] = Saldo::whereIn('kode_akun', $data['rekening']->pluck('kode_akun'))
+            ->where([
+                ['tahun', $data['tahun_tb']],
+                ['bulan', '0'],
+            ])->selectRaw('kode_akun, SUM(kredit) as total_kredit')
+            ->groupBy('kode_akun')
+            ->pluck('total_kredit', 'kode_akun')->all();
         $data['desa'] = Desa::where('kd_kec', $data['kec']->kd_kec)->with([
             'saldo' => function ($query) use ($data) {
                 $query->where([

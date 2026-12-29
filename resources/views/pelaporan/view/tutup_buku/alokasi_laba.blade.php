@@ -10,7 +10,16 @@
         6 => 'Pendirian Unit Usaha',
     ];
 
-    $jumlah_laba_ditahan = $surplus;
+    $kode_alokasi_khusus = ['2.1.04.01', '2.1.04.02', '2.1.04.03'];
+    $saldo_alokasi = $saldo_alokasi ?? [];
+    $alokasi_kode_akun = [];
+    foreach ($rekening as $rek) {
+        if (!in_array($rek->kode_akun, $kode_alokasi_khusus, true)) {
+            $alokasi_kode_akun[$rek->kode_akun] = floatval($saldo_alokasi[$rek->kode_akun] ?? 0);
+        }
+    }
+
+    $jumlah_laba_ditahan = $surplus - array_sum($alokasi_kode_akun);
     $jumlah = 0;
     $total = 0;
 @endphp
@@ -50,8 +59,8 @@
                 <td colspan="2">{{ str_replace('UTANG', '', strtoupper($rek->nama_akun)) }}</td>
             </tr>
 
-            {{-- Laba Bagian Masyarakat --}}
             @if ($rek->kode_akun == '2.1.04.01')
+                {{-- Laba Bagian Masyarakat --}}
                 @foreach ($saldo_calk as $saldo)
                     @php
                         $jumlah_laba_ditahan -= floatval($saldo->kredit);
@@ -72,10 +81,8 @@
                         </tr>
                     @endif
                 @endforeach
-            @endif
-
-            {{-- Laba Bagian Desa --}}
-            @if ($rek->kode_akun == '2.1.04.02')
+            @elseif ($rek->kode_akun == '2.1.04.02')
+                {{-- Laba Bagian Desa --}}
                 @foreach ($desa as $d)
                     @php
                         $saldo_desa = 0;
@@ -103,10 +110,8 @@
                         </td>
                     </tr>
                 @endforeach
-            @endif
-
-            {{-- Laba Bagian Penyerta Modal --}}
-            @if ($rek->kode_akun == '2.1.04.03')
+            @elseif ($rek->kode_akun == '2.1.04.03')
+                {{-- Laba Bagian Penyerta Modal --}}
                 @php
                     $jumlah += $jumlah_laba_ditahan;
                     $bg = 'rgb(230, 230, 230)';
@@ -120,6 +125,22 @@
                     </td>
                     <td align="right">
                         Rp. {{ number_format($jumlah_laba_ditahan, 2) }}
+                    </td>
+                </tr>
+            @else
+                {{-- Alokasi lain (mis. 2.1.04.05, 2.1.04.06): nama dari rekening, nominal dari saldo kode akun --}}
+                @php
+                    $nominal_alokasi = $alokasi_kode_akun[$rek->kode_akun] ?? 0;
+                    $jumlah += $nominal_alokasi;
+                    $bg = 'rgb(230, 230, 230)';
+                    if ($loop->iteration % 2 == 0) {
+                        $bg = 'rgb(255, 255, 255)';
+                    }
+                @endphp
+                <tr style="background: {{ $bg }}">
+                    <td>{{ $rek->nama_akun }}</td>
+                    <td align="right">
+                        Rp. {{ number_format($nominal_alokasi, 2) }}
                     </td>
                 </tr>
             @endif
