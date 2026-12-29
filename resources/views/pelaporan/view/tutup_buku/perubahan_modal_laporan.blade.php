@@ -36,12 +36,13 @@
             @php
                 if ($rek->kode_akun == '3.2.02.01') {
                     $saldo_awal = 0;
-                    $mutasi = 0;
-                    $saldo_akhir = 0;
+                    $mutasi = $laba_rugi;
+                    $saldo_akhir = $mutasi;
                 } else {
                     $saldo_awal = $keuangan->komSaldoAwal($rek);
-                    $saldo_akhir = $keuangan->komSaldo($rek);
-                    $mutasi = $saldo_akhir - $saldo_awal;
+                    $mutasi_rek = $mutasi_saldo[$rek->kode_akun] ?? ['debit' => 0, 'kredit' => 0];
+                    $mutasi = $mutasi_rek['kredit'] - $mutasi_rek['debit'];
+                    $saldo_akhir = $saldo_awal + $mutasi;
                 }
 
                 $t_awal += $saldo_awal;

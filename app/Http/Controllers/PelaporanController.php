@@ -4208,6 +4208,35 @@ class PelaporanController extends Controller
             },
         ])->get();
 
+        $lokasi = (int) str_replace('_', '', (string) config('tenant.suffix'));
+        if ($lokasi <= 0) {
+            $lokasi = (int) Session::get('lokasi');
+        }
+
+        $mutasi_saldo = [];
+        foreach (DashboardController::hitungSaldoBulan((string) $thn, (string) $data['bulan'], '0', $lokasi) as $row) {
+            $mutasi_saldo[$row['kode_akun']] = [
+                'debit' => (float) $row['debit'],
+                'kredit' => (float) $row['kredit'],
+            ];
+        }
+        $data['mutasi_saldo'] = $mutasi_saldo;
+
+        $pendapatan = 0;
+        $beban = 0;
+        $rek_pnl = Rekening::whereIn('lev1', ['4', '5'])->where(function ($query) use ($data) {
+            $query->whereNull('tgl_nonaktif')->orwhere('tgl_nonaktif', '>', $data['tgl_kondisi']);
+        })->get();
+        foreach ($rek_pnl as $rek) {
+            $mutasi = $mutasi_saldo[$rek->kode_akun] ?? ['debit' => 0, 'kredit' => 0];
+            if ($rek->lev1 == 4) {
+                $pendapatan += $mutasi['kredit'] - $mutasi['debit'];
+            } else {
+                $beban += $mutasi['debit'] - $mutasi['kredit'];
+            }
+        }
+        $data['laba_rugi'] = $pendapatan - $beban;
+
         $view = view('pelaporan.view.tutup_buku.perubahan_modal_laporan', $data)->render();
 
         if ($data['type'] == 'pdf') {
