@@ -405,16 +405,23 @@
                     </ol>
                 </li>
                 <li>
-                    <div>Laba Ditahan</div>
+                    @php
+                        $laba_ditahan_sd_tahun_lalu =
+                            floatval($calk[3]['th_lalu'] ?? 0) +
+                            floatval($calk[4]['th_lalu'] ?? 0) +
+                            floatval($calk[5]['th_lalu'] ?? 0);
+                        $laba_ditahan_tahun_terakhir =
+                            floatval($calk[3]['th_ini'] ?? 0) +
+                            floatval($calk[4]['th_ini'] ?? 0) +
+                            floatval($calk[5]['th_ini'] ?? 0);
+                    @endphp
+                    <div>Laba Ditahan s.d. Tahun {{ $tahun - 1 }}</div>
                     <ol style="list-style: lower-latin;">
                         <li>
-                            Laba Ditahan untuk Penambahan Modal Kegiatan DBM Rp. {{ number_format($calk[3]['th_ini'], 2) }}
+                            Laba ditahan s.d tahun {{ $tahun - 2 }} Rp. {{ number_format($laba_ditahan_sd_tahun_lalu, 2) }}
                         </li>
                         <li>
-                            Laba Ditahan untuk Penambahan Investasi Usaha Rp. {{ number_format($calk[4]['th_ini'], 2) }}
-                        </li>
-                        <li>
-                            Laba Ditahan untuk Pendirian Unit Usaha Rp. {{ number_format($calk[5]['th_ini'], 2) }}
+                            Laba ditahan dari pembagian laba tahun {{ $tahun - 1 }} Rp. {{ number_format($laba_ditahan_tahun_terakhir, 2) }}
                         </li>
                     </ol>
                 </li>

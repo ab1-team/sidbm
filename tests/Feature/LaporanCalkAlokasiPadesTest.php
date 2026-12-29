@@ -65,6 +65,40 @@ class LaporanCalkAlokasiPadesTest extends TestCase
         }
     }
 
+    public function test_redaksi_laba_ditahan_tahun_dan_tanpa_poin_tiga(): void
+    {
+        $keuangan = new Keuangan;
+        $data = [
+            'kec' => (object) [
+                'calk' => '{"peraturan_desa":""}', 'nama_lembaga_sort' => 'BUMDes',
+                'nama_kec' => 'Contoh', 'nomor_bh' => '', 'personalia' => [],
+                'desa' => [(object) [
+                    'kode_desa' => '107001', 'nama_desa' => 'Maju',
+                    'sebutan_desa' => (object) ['sebutan_desa' => 'Desa'],
+                ]],
+            ],
+            'rekap_pades' => $keuangan->rekapPembagianLabaDesa(['107001'], 2026),
+            'rekap_masyarakat' => $keuangan->rekapPembagianLabaKec('107', 2026),
+            'tahun' => 2026, 'bulan' => 1, 'hari' => 1, 'tgl_mad' => '2026-01-02',
+            'tgl' => '2026', 'nama_tgl' => '2026', 'sub_judul' => '2026',
+            'type' => 'html', 'laporan' => 'CALK', 'akun1' => [], 'kredit' => 0, 'debit' => 0,
+            'logo' => '', 'nama_lembaga' => '', 'nama_kecamatan' => '', 'nomor_usaha' => '',
+            'info' => '', 'pointA' => '', 'keterangan' => null, 'tanda_tangan' => '',
+            'tgl_kondisi' => '2026-01-02',
+        ];
+
+        foreach (['pelaporan.view.calk', 'pelaporan.view.tutup_buku.calk'] as $view) {
+            $html = view($view, $data)->render();
+            $teks = preg_replace('/\\s+/', ' ', strip_tags($html));
+            $this->assertStringContainsString('Laba Ditahan s.d. Tahun 2025', $teks);
+            $this->assertStringContainsString('Laba ditahan s.d tahun 2024 Rp. 930.00', $teks);
+            $this->assertStringContainsString('Laba ditahan dari pembagian laba tahun 2025 Rp. 915.00', $teks);
+            $this->assertStringNotContainsString('Laba Ditahan untuk Penambahan Modal Kegiatan DBM', $teks);
+            $this->assertStringNotContainsString('Laba Ditahan untuk Penambahan Investasi Usaha', $teks);
+            $this->assertStringNotContainsString('Laba Ditahan untuk Pendirian Unit Usaha', $teks);
+        }
+    }
+
     public function test_kolom_calk_dan_total_sebelum_dan_saat_mad(): void
     {
         $keuangan = new Keuangan;
