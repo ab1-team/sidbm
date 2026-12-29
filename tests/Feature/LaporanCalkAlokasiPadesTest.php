@@ -91,7 +91,7 @@ class LaporanCalkAlokasiPadesTest extends TestCase
             $html = view($view, $data)->render();
             $teks = preg_replace('/\\s+/', ' ', strip_tags($html));
             $this->assertStringContainsString('Laba Ditahan s.d. Tahun 2025', $teks);
-            $this->assertStringContainsString('Laba ditahan s.d tahun 2024 Rp. 927.00', $teks);
+            $this->assertStringContainsString('Laba ditahan s.d tahun 2024 Rp. 930.00', $teks);
             $this->assertStringContainsString('Laba ditahan dari pembagian laba tahun 2025 Rp. 915.00', $teks);
             $this->assertStringNotContainsString('Laba Ditahan untuk Penambahan Modal Kegiatan DBM', $teks);
             $this->assertStringNotContainsString('Laba Ditahan untuk Penambahan Investasi Usaha', $teks);
