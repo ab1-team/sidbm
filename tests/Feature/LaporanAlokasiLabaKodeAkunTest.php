@@ -139,6 +139,7 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
 
         return $method->invoke($controller, [
             'tahun' => 2026,
+            'tgl_kondisi' => '2026-01-01',
             'type' => 'html',
             'kec' => (object) ['id' => '1', 'kd_kec' => '33.08.19'],
             'tanda_tangan' => '',
