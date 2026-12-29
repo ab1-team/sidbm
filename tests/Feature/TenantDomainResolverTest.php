@@ -177,7 +177,10 @@ class TenantDomainResolverTest extends TestCase
 
         $this->get('http://lendah.sidbm.id/dashboard')
             ->assertOk()->assertViewIs('dashboard.index')
-            ->assertViewHas('kec', fn ($tenant) => (int) $tenant->id === 107);
+            ->assertViewHas('kec', fn ($tenant) => (int) $tenant->id === 107)
+            ->assertSee('Panduan Tutup Buku')
+            ->assertSee('href="/download/panduan_tutup_buku_2026.pdf"', false)
+            ->assertSee('Pahami Panduan Transaksi SI DBM');
         $this->assertSame('mysql', DB::getDefaultConnection());
     }
 

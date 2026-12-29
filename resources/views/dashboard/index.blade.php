@@ -25,6 +25,10 @@
                     <strong>Pahami Panduan Transaksi SI DBM</strong> untuk meminimalisir kesalahan input jurnal. Klik
                     <a href="/pengaturan/panduan_transaksi" class="alert-link text-white text-decoration-underline">disini</a>
                     untuk melihat panduan lengkap 17 jenis transaksi.
+                    <div class="mt-1"><strong>Butuh Panduan Tutup Buku?</strong> Klik <a
+                            href="/download/panduan_tutup_buku_2026.pdf" target="_blank" rel="noopener"
+                            class="alert-link text-white text-decoration-underline">Panduan Tutup Buku</a> untuk melihat atau
+                        mengunduh panduan tutup buku SI DBM 2026 (PDF).</div>
                 </div>
             </div>
         @endif

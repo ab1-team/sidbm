@@ -349,7 +349,15 @@ Route::group(['middleware' => 'tenant'], function () {
     });
 
     Route::get('/download/{file}', function ($file) {
-        return response()->download(storage_path('app/public/docs/'.$file));
+        $storagePath = storage_path('app/public/docs/'.$file);
+        if (is_file($storagePath)) {
+            return response()->download($storagePath);
+        }
+
+        $publicPath = public_path('docs/'.$file);
+        abort_unless(is_file($publicPath), 404);
+
+        return response()->file($publicPath, ['Content-Type' => 'application/pdf']);
     })->name('download');
 
     Route::get('/generate', [GenerateController::class, 'index']);
