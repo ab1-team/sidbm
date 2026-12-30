@@ -213,7 +213,7 @@ class TenantDomainResolverTest extends TestCase
         $response = $this->get('http://demo.sidbm.id/dashboard');
         $response->assertOk()->assertViewIs('dashboard.index')
             ->assertSee('Butuh Panduan Tutup Buku?')
-            ->assertSee('href=\"/download/panduan_tutup_buku_2026.pdf\"', false)
+            ->assertSee('href="/download/panduan_tutup_buku_2026.pdf"', false)
             ->assertDontSee('Pahami Panduan Transaksi SI DBM')
             ->assertDontSee('/pengaturan/panduan_transaksi', false);
 
