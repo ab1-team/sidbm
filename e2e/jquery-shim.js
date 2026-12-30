@@ -100,6 +100,13 @@
             };
         }
         if (selector instanceof Element) return wrap([selector]);
+        if (typeof selector === 'string') {
+            var idMatch = selector.match(/^#([\w-]+)$/);
+            if (idMatch) {
+                var byId = document.getElementById(idMatch[1]);
+                return wrap(byId ? [byId] : []);
+            }
+        }
         return wrap(document.querySelectorAll(selector));
     }
 
