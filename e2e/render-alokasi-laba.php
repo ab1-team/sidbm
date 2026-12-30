@@ -4,13 +4,17 @@
 // invokes PelaporanController::alokasi_laba() so the committed controller,
 // model queries and Blade view are what the browser receives.
 
-require __DIR__.'/../vendor/autoload.php';
-
+ob_start();
 error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
 ini_set('display_errors', '0');
 
+require __DIR__.'/../vendor/autoload.php';
+
 $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_USER_DEPRECATED);
+ini_set('display_errors', '0');
 
 config([
     'tenant.suffix' => '_1',
@@ -155,5 +159,9 @@ $html = $method->invoke($controller, [
     'info' => 'Alamat Demo',
 ]);
 
-header('Content-Type: text/html; charset=utf-8');
+// Buang noise deprecation PHP/Laravel dari buffer agar respons hanya berisi HTML laporan.
+while (ob_get_level() > 0) {
+    ob_end_clean();
+}
+
 echo $html;
