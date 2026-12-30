@@ -66,7 +66,7 @@ test('Form alokasi laba mengikuti rekening 2.1.04.* dengan breakdown desa dan LA
     // Total alokasi 1.350 => laba ditahan 3.500 - 1.350 = 2.150.
     await expect(page.locator('[data-id="total_laba_ditahan"]')).toHaveText('2,150.00');
     await expect(page.locator('#laba_ditahan')).toHaveValue('2150');
-    await expect(page.locator('#4')).toHaveValue('2,150.00');
+    await expect(page.locator('input[name="laba_ditahan[4]"]')).toHaveValue('2,150.00');
 
     const names = await page.evaluate(() => Array.from(
         document.querySelectorAll('#SimpanAlokasiLaba input')
