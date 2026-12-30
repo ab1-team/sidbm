@@ -564,6 +564,7 @@ class TransaksiController extends Controller
         }
 
         $alokasi_laba = ['3.2.01.01' => 0];
+        $total_alokasi_laba_usaha = 0;
         foreach ($rekening_alokasi as $rek) {
             if ($akun_bagian_desa && $rek->kode_akun === $akun_bagian_desa->kode_akun) {
                 $nilai = array_sum($pembagian_laba_desa);
@@ -571,6 +572,7 @@ class TransaksiController extends Controller
                 $nilai = $angka($input_alokasi[$rek->kode_akun] ?? 0);
             }
             $alokasi_laba[$rek->kode_akun] = $nilai;
+            $total_alokasi_laba_usaha += $nilai;
             $alokasi_laba['3.2.01.01'] += $nilai;
         }
 
@@ -666,6 +668,10 @@ class TransaksiController extends Controller
                 $id = str_replace('.', '', $rek->kode_akun).$tahun_tb.'00';
 
                 if ($rek->kode_akun == '3.2.01.01') {
+                    // Surplus tahun lalu dikreditkan ke Laba Ditahan; alokasi ke akun
+                    // 2.1.04.* mendebit Laba Ditahan sebesar total alokasi sehingga
+                    // saldo 3.2.01.01 konsisten dengan jurnal dan tetap seimbang.
+                    $saldo_debit += $total_alokasi_laba_usaha;
                     $saldo_kredit += floatval($alokasi_laba['3.2.01.01']);
                 } else {
                     $nilai_alokasi = floatval($alokasi_laba[$rek->kode_akun]);
