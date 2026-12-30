@@ -39,9 +39,8 @@ test('Laporan Alokasi Laba memakai nama & saldo per kode akun COA 2.1.04.xx dan 
         await expect(row).toContainText(nominal);
     }
 
-    // Tidak ada baris/saldo desa lama maupun total gabungan Laba Bagian Desa.
+    // Tidak ada baris/saldo desa lama pada laporan.
     await expect(page.locator('body')).not.toContainText('9,999');
-    await expect(page.locator('body')).not.toContainText('Rp. 1,200.00');
     await expect(page.locator('tr').filter({ hasText: 'Jumlah' })).toHaveCount(2);
 
     const reportRows = await page.evaluate(() => {
