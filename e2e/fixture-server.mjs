@@ -4,11 +4,13 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const BLADE = path.join(ROOT, 'resources/views/perguliran/partials/lunas.blade.php');
+const ALOKASI_RENDERER = path.join(__dirname, 'render-alokasi-laba.php');
 const SWEETALERT = path.join(ROOT, 'public/assets/js/plugins/sweetalert.min.js');
 const JQUERY_SHIM = path.join(__dirname, 'jquery-shim.js');
 const PORT = Number(process.env.FIXTURE_PORT || 4317);
@@ -155,6 +157,20 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/lunas/')) {
         return send(res, 200, renderPage(url.searchParams.get('scenario') || 'success'), 'text/html; charset=utf-8');
+    }
+    if (url.pathname === '/laporan/alokasi-laba') {
+        try {
+            const html = execFileSync('php', [ALOKASI_RENDERER], {
+                cwd: ROOT,
+                maxBuffer: 10 * 1024 * 1024,
+                stdio: ['ignore', 'pipe', 'pipe'],
+            }).toString('utf8');
+            return send(res, 200, html, 'text/html; charset=utf-8');
+        } catch (error) {
+            const detail = (error.stderr ? error.stderr.toString('utf8') : String(error)).slice(0, 2000);
+            console.error('Alokasi laba render failed:', detail);
+            return send(res, 500, `Alokasi laba render failed: ${detail}`, 'text/plain; charset=utf-8');
+        }
     }
     if (url.pathname === '/perguliran' && req.method === 'GET') {
         return send(res, 200, `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Tahapan Perguliran</title></head><body><h1>Tahapan Perguliran</h1><p>Daftar pinjaman</p></body></html>`, 'text/html; charset=utf-8');
