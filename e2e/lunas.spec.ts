@@ -2,9 +2,9 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
-function artifactPath(projectName: string): string {
+function lunasArtifactPath(projectName: string): string {
     fs.mkdirSync('/artifacts', { recursive: true });
-    return path.join('/artifacts', projectName === 'mobile' ? 'mobile.png' : 'desktop.png');
+    return path.join('/artifacts', projectName === 'mobile' ? 'lunas-mobile.png' : 'lunas-desktop.png');
 }
 
 test('Validasi Lunas menampilkan pesan error jelas saat server HTTP 500', async ({ page }, testInfo) => {
@@ -24,7 +24,7 @@ test('Validasi Lunas menampilkan pesan error jelas saat server HTTP 500', async 
     await expect(pesan).toContainText('HTTP 500');
     await expect(pesan).toContainText('Validasi pelunasan gagal disimpan');
 
-    await page.screenshot({ path: artifactPath(testInfo.project.name), fullPage: true });
+    await page.screenshot({ path: lunasArtifactPath(testInfo.project.name), fullPage: true });
 });
 
 test('Validasi Lunas menampilkan pesan sesi berakhir saat HTTP 419', async ({ page }) => {
