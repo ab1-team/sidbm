@@ -71,7 +71,7 @@ test('Laporan Alokasi Laba memakai nama & saldo per kode akun COA 2.1.04.xx dan 
     await expect(page.locator('tr').filter({ hasText: 'Penambahan Investasi Usaha' })).toContainText('Rp. 150.00');
     await expect(page.locator('tr').filter({ hasText: 'Pendirian Unit Usaha' })).toContainText('Rp. 50.00');
 
-    const totalRow = page.locator('tr').filter({ hasText: 'Total Alokasi Laba Usaha' });
+    const totalRow = page.locator('table.p tr').filter({ hasText: 'Total Alokasi Laba Usaha' });
     await expect(totalRow).toContainText('Rp. 3,500.00');
 
     await page.screenshot({ path: artifactPath(testInfo.project.name), fullPage: true });
