@@ -65,46 +65,31 @@
                             </h4>
 
                             @foreach ($rekening as $rek)
+                                @php
+                                    $kode_id = str_replace('.', '_', $rek->kode_akun);
+                                    $is_bagian_desa = $akun_bagian_desa && $akun_bagian_desa->kode_akun === $rek->kode_akun;
+                                @endphp
                                 <div class="table-responsive mb-3">
                                     <table class="table table-striped midle">
                                         <thead class="bg-dark text-white">
                                             <tr>
                                                 <th width="50%">
                                                     <span class="text-sm">
-                                                        {{ str_replace('Utang', '', $rek->nama_akun) }}
+                                                        {{ $rek->nama_akun }}
                                                     </span>
                                                 </th>
                                                 <th width="50%">
                                                     <div class="d-flex justify-content-between">
                                                         <span class="text-sm">Jumlah</span>
                                                         <span class="text-sm">
-                                                            Rp. <span
-                                                                data-id="total{{ str_replace(' ', '_', str_replace('utang', '', strtolower($rek->nama_akun))) }}">0,00</span>
+                                                            Rp. <span data-id="total_{{ $kode_id }}">0,00</span>
                                                         </span>
                                                     </div>
                                                 </th>
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            @if ($rek->kode_akun == '2.1.04.01')
-                                                @foreach ($kec->saldo as $saldo)
-                                                    @if (substr($saldo->id, -1) <= 3)
-                                                        <tr>
-                                                            <td>{{ $title_form[substr($saldo->id, -1)] }}</td>
-                                                            <td>
-                                                                <div class="input-group input-group-outline my-0">
-                                                                    <input type="text"
-                                                                        name="masyarakat[{{ substr($saldo->id, -1) }}]"
-                                                                        id="{{ substr($saldo->id, -1) }}"
-                                                                        class="form-control nominal bagian-masyarakat form-control-sm text-end">
-                                                                </div>
-                                                            </td>
-                                                        </tr>
-                                                    @endif
-                                                @endforeach
-                                            @endif
-
-                                            @if ($rek->kode_akun == '2.1.04.02')
+                                            @if ($is_bagian_desa)
                                                 @foreach ($desa as $d)
                                                     <tr>
                                                         <td>
@@ -115,31 +100,28 @@
                                                             <div class="input-group input-group-outline my-0">
                                                                 <input type="text" name="desa[{{ $d->kd_desa }}]"
                                                                     id="{{ $d->kd_desa }}"
-                                                                    class="form-control form-control-sm bagian-desa nominal text-end">
+                                                                    class="form-control form-control-sm bagian-desa nominal text-end"
+                                                                    data-target="total_{{ $kode_id }}">
                                                             </div>
                                                         </td>
                                                     </tr>
                                                 @endforeach
-                                            @endif
-
-                                            @if ($rek->kode_akun == '2.1.04.03')
+                                            @else
                                                 <tr>
                                                     <td>
-                                                        {{ str_replace('Utang', '', $rek->nama_akun) }}
+                                                        {{ $rek->nama_akun }}
                                                     </td>
                                                     <td>
                                                         <div class="input-group input-group-outline my-0">
                                                             <input type="text"
-                                                                name="total{{ str_replace(' ', '_', str_replace('utang', '', strtolower($rek->nama_akun))) }}"
-                                                                id="total{{ str_replace(' ', '_', str_replace('utang', '', strtolower($rek->nama_akun))) }}"
-                                                                class="form-control form-control-sm total nominal text-end">
+                                                                name="alokasi[{{ $rek->kode_akun }}]"
+                                                                id="alokasi_{{ $kode_id }}"
+                                                                class="form-control form-control-sm alokasi-akun nominal text-end"
+                                                                data-kode="{{ $rek->kode_akun }}"
+                                                                data-target="total_{{ $kode_id }}">
                                                         </div>
                                                     </td>
                                                 </tr>
-                                            @else
-                                                <input type="hidden" class="total"
-                                                    name="total{{ str_replace(' ', '_', str_replace('utang', '', strtolower($rek->nama_akun))) }}"
-                                                    id="total{{ str_replace(' ', '_', str_replace('utang', '', strtolower($rek->nama_akun))) }}">
                                             @endif
                                         </tbody>
                                     </table>
@@ -224,73 +206,39 @@
             maximumFractionDigits: 2,
         })
 
-        $(document).on('change', '.bagian-masyarakat', function(e) {
-            var total = 0;
-            $('.bagian-masyarakat').map(function() {
-                var value = $(this).val()
-                if (value == '') {
-                    value = 0
-                } else {
-                    value = value.split(',').join('')
-                    value = value.split('.00').join('')
-                }
-
-                value = parseFloat(value)
-
-                total += value
-            })
-
-            $('#total_laba_bagian_masyarakat').val(formatter.format(total)).trigger('change')
-            $('[data-id=total_laba_bagian_masyarakat]').html(formatter.format(total))
-        })
-
-        $(document).on('change', '.bagian-desa', function(e) {
-            var total = 0;
-            $('.bagian-desa').map(function() {
-                var value = $(this).val()
-                if (value == '') {
-                    value = 0
-                } else {
-                    value = value.split(',').join('')
-                    value = value.split('.00').join('')
-                }
-
-                value = parseFloat(value)
-
-                total += value
-            })
-
-            $('#total_laba_bagian_desa').val(formatter.format(total)).trigger('change')
-            $('[data-id=total_laba_bagian_desa]').html(formatter.format(total))
-        })
-
-        $(document).on('change', '.total', function(e) {
-            var total = 0;
-            $('.total').map(function() {
-                var value = $(this).val()
-                if (value == '') {
-                    value = 0
-                } else {
-                    value = value.split(',').join('')
-                    value = value.split('.00').join('')
-                }
-
-                value = parseFloat(value)
-
-                total += value
-            })
-
-            var laba_penyerta_modal = '0,00'
-            if ($('#total_laba_bagian_penyerta_modal').val()) {
-                laba_penyerta_modal = $('#total_laba_bagian_penyerta_modal').val()
+        function parseNominal(value) {
+            if (value == '' || value == null) {
+                return 0;
             }
+            value = String(value).split(',').join('');
+            value = value.split('.00').join('');
+            return parseFloat(value) || 0;
+        }
 
-            var surplus = $('#surplus').val()
-            $('#laba_ditahan').val(surplus - total)
-            $('[data-id=total_laba_ditahan]').html(formatter.format(surplus - total))
-            $('[data-id=total_laba_bagian_penyerta_modal]').html(laba_penyerta_modal)
-            $('#4').val(formatter.format(surplus - total))
-        })
+        function hitungAlokasiLaba() {
+            var total = 0;
+            var total_per_akun = {};
+
+            $('.alokasi-akun, .bagian-desa').each(function() {
+                var nilai = parseNominal($(this).val());
+                var target = $(this).data('target');
+                total += nilai;
+                total_per_akun[target] = (total_per_akun[target] || 0) + nilai;
+            });
+
+            $.each(total_per_akun, function(target, nilai) {
+                $('[data-id="' + target + '"]').html(formatter.format(nilai));
+            });
+
+            var surplus = parseFloat($('#surplus').val()) || 0;
+            $('#laba_ditahan').val(surplus - total);
+            $('[data-id=total_laba_ditahan]').html(formatter.format(surplus - total));
+            $('#4').val(formatter.format(surplus - total));
+        }
+
+        $(document).on('change keyup', '.alokasi-akun, .bagian-desa', function(e) {
+            hitungAlokasiLaba();
+        });
 
         $(document).on('change', '.laba_ditahan:not(#4)', function() {
             var total = 0;

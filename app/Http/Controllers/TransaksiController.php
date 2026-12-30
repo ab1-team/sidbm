@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AkunLevel1;
 use App\Models\AkunLevel2;
+use App\Models\AlokasiLabaDesa;
 use App\Models\Desa;
 use App\Models\Ebudgeting;
 use App\Models\Inventaris;
@@ -488,7 +489,10 @@ class TransaksiController extends Controller
         ])->first();
         $rekening = Rekening::where('kode_akun', 'like', '2.1.04%')->where(function ($query) use ($tgl_kondisi) {
             $query->whereNull('tgl_nonaktif')->orwhere('tgl_nonaktif', '>', $tgl_kondisi);
-        })->get();
+        })->orderBy('kode_akun', 'ASC')->get();
+        $akun_bagian_desa = $rekening->first(function ($rek) {
+            return $rek->isUtangLabaBagianDesa();
+        });
         $desa = Desa::where('kd_kec', $kec->kd_kec)->with([
             'saldo' => function ($query) use ($tahun) {
                 $query->where('tahun', $tahun);
@@ -498,28 +502,33 @@ class TransaksiController extends Controller
 
         $title = 'Pembagian Laba';
 
-        return view('transaksi.tutup_buku.tutup_buku')->with(compact('title', 'kec', 'surplus', 'rekening', 'desa', 'tgl_kondisi', 'tahun', 'migrasi_saldo', 'success'));
+        return view('transaksi.tutup_buku.tutup_buku')->with(compact('title', 'kec', 'surplus', 'rekening', 'akun_bagian_desa', 'desa', 'tgl_kondisi', 'tahun', 'migrasi_saldo', 'success'));
     }
 
     public function simpanAlokasiLaba(Request $request)
     {
-        $keuangan = new Keuangan;
-        $data = $request->only([
-            'surplus',
-            'masyarakat',
-            'total_laba_bagian_masyarakat',
-            'desa',
-            'total_laba_bagian_desa',
-            'total_laba_bagian_penyerta_modal',
-            'laba_ditahan',
-            'tgl_mad',
-        ]);
+        $input_alokasi = $request->input('alokasi', []);
+        if (! is_array($input_alokasi)) {
+            $input_alokasi = [];
+        }
+        $input_desa = $request->input('desa', []);
+        if (! is_array($input_desa)) {
+            $input_desa = [];
+        }
+        $pembagian_laba_ditahan = $request->input('laba_ditahan', []);
+        if (! is_array($pembagian_laba_ditahan)) {
+            $pembagian_laba_ditahan = [];
+        }
 
-        $data['tgl_mad'] = Tanggal::tglNasional($data['tgl_mad']);
-        $tanggal = $request->tgl_kondisi ?: date('Y-m-d');
+        $tgl_mad = Tanggal::tglNasional($request->input('tgl_mad'));
+        $tanggal = $request->input('tgl_kondisi') ?: date('Y-m-d');
         $tahun = Tanggal::tahun($tanggal);
         $tahun_tb = $tahun + 1;
         $bulan = Tanggal::bulan($tanggal);
+
+        $angka = function ($nilai) {
+            return floatval(str_replace(',', '', str_replace('.00', '', (string) $nilai)));
+        };
 
         $kec = Kecamatan::where('id', Session::get('lokasi'))->with([
             'desa',
@@ -538,114 +547,80 @@ class TransaksiController extends Controller
                     $query->where('bulan', '0')->orwhere('bulan', $bulan);
                 });
             },
-        ])->get();
+        ])->orderBy('kode_akun', 'ASC')->get();
 
-        $title_form = [
-            1 => 'Kegiatan sosial kemasyarakatan dan bantuan RTM',
-            2 => 'Pengembangan kapasitas kelompok SPP/UEP',
-            3 => 'Pelatihan masyarakat, dan kelompok pemanfaat umum',
-            4 => 'Penambahan Modal DBM',
-            5 => 'Penambahan Investasi Usaha',
-            6 => 'Pendirian Unit Usaha',
-        ];
+        $rekening_alokasi = $rekening->filter(function ($rek) {
+            return str_starts_with((string) $rek->kode_akun, '2.1.04');
+        })->values();
+        $akun_bagian_desa = $rekening_alokasi->first(function ($rek) {
+            return $rek->isUtangLabaBagianDesa();
+        });
 
-        $alokasi_laba = [
-            '2.1.04.01' => str_replace(',', '', str_replace('.00', '', $data['total_laba_bagian_masyarakat'])),
-            '2.1.04.02' => str_replace(',', '', str_replace('.00', '', $data['total_laba_bagian_desa'])),
-            '2.1.04.03' => str_replace(',', '', str_replace('.00', '', $data['total_laba_bagian_penyerta_modal'])),
-            '3.2.01.01' => 0,
-        ];
-
-        $laba_ditahan = $data['laba_ditahan']; // Ditambahkan ke 3.2.01.01
-        foreach ($laba_ditahan as $key => $val) {
-            $value = str_replace(',', '', str_replace('.00', '', $val));
-            $alokasi_laba['3.2.01.01'] += floatval($value);
+        $pembagian_laba_desa = [];
+        if ($akun_bagian_desa) {
+            foreach ($desa as $d) {
+                $pembagian_laba_desa[$d->kd_desa] = $angka($input_desa[$d->kd_desa] ?? 0);
+            }
         }
 
-        $alokasi_laba['3.2.01.01'] += floatval($alokasi_laba['2.1.04.01']);
-        $alokasi_laba['3.2.01.01'] += floatval($alokasi_laba['2.1.04.02']);
-        $alokasi_laba['3.2.01.01'] += floatval($alokasi_laba['2.1.04.03']);
+        $alokasi_laba = ['3.2.01.01' => 0];
+        foreach ($rekening_alokasi as $rek) {
+            if ($akun_bagian_desa && $rek->kode_akun === $akun_bagian_desa->kode_akun) {
+                $nilai = array_sum($pembagian_laba_desa);
+            } else {
+                $nilai = $angka($input_alokasi[$rek->kode_akun] ?? 0);
+            }
+            $alokasi_laba[$rek->kode_akun] = $nilai;
+            $alokasi_laba['3.2.01.01'] += $nilai;
+        }
 
-        $pembagian_laba_desa = $data['desa'];
-        $pembagian_laba_ditahan = $data['laba_ditahan'];
-        $pembagian_laba_masyarakat = $data['masyarakat'];
+        foreach ($pembagian_laba_ditahan as $val) {
+            $alokasi_laba['3.2.01.01'] += $angka($val);
+        }
 
-        $trx = [];
+        $trx = ['insert' => [], 'delete' => []];
         $data_id = [];
         $saldo_tutup_buku = [];
-        foreach ($desa as $d) {
-            $id = str_replace('.', '', $d->kode_desa).$tahun_tb. 0;
-            $pembagian_desa = str_replace(',', '', str_replace('.00', '', $pembagian_laba_desa[$d->kd_desa]));
 
-            $saldo_kredit = 0;
-            if ($d->saldo) {
-                $laba = $keuangan->sumPembagianLabaDesa($d);
-                $saldo_kredit = $laba['kredit'];
-            }
+        if ($akun_bagian_desa) {
+            AlokasiLabaDesa::where('kd_kec', $kec->kd_kec)
+                ->where('kode_akun', $akun_bagian_desa->kode_akun)
+                ->where('tahun', $tahun_tb)
+                ->delete();
 
-            if (intval($pembagian_desa) > 0) {
-                $saldo_tutup_buku[] = [
-                    'id' => $id,
-                    'kode_akun' => $d->kode_desa,
+            $baris_alokasi_desa = [];
+            $timestamp = date('Y-m-d H:i:s');
+            foreach ($desa as $d) {
+                $baris_alokasi_desa[] = [
+                    'kd_kec' => $kec->kd_kec,
+                    'kd_desa' => $d->kd_desa,
+                    'kode_akun' => $akun_bagian_desa->kode_akun,
                     'tahun' => $tahun_tb,
-                    'bulan' => '0',
-                    'debit' => (string) $saldo_kredit,
-                    'kredit' => $pembagian_desa,
+                    'nominal' => $pembagian_laba_desa[$d->kd_desa] ?? 0,
+                    'created_at' => $timestamp,
+                    'updated_at' => $timestamp,
                 ];
-
-                $keterangan = 'Alokasi laba bagian '.$d->sebutan_desa->sebutan_desa.' '.$d->nama_desa.' tahun '.$tahun;
-                $trx['insert'][] = [
-                    'tgl_transaksi' => $data['tgl_mad'],
-                    'rekening_debit' => '3.2.01.01',
-                    'rekening_kredit' => '2.1.04.02',
-                    'idtp' => '0',
-                    'id_pinj' => '0',
-                    'id_pinj_i' => '0',
-                    'keterangan_transaksi' => $keterangan,
-                    'relasi' => '-',
-                    'jumlah' => floatval($pembagian_desa),
-                    'urutan' => '0',
-                    'id_user' => auth()->user()->id,
-                ];
-
-                $trx['delete'][] = $keterangan;
-                $data_id[] = $id;
+            }
+            if (! empty($baris_alokasi_desa)) {
+                AlokasiLabaDesa::insert($baris_alokasi_desa);
             }
         }
 
         foreach ($kec->saldo as $saldo) {
             $urut = substr($saldo->id, -1);
-
             $id = str_replace('.', '', $kec->kd_kec).$tahun_tb.str_pad($urut, '3', '0', STR_PAD_LEFT);
             if ($urut <= 3) {
+                // Posisi lama 1-3 (alokasi masyarakat) tidak dipakai lagi karena input alokasi mengikuti rekening 2.1.04.*.
                 $saldo_tutup_buku[] = [
                     'id' => $id,
                     'kode_akun' => $kec->kd_kec,
                     'tahun' => $tahun_tb,
                     'bulan' => '0',
                     'debit' => (string) $saldo->kredit,
-                    'kredit' => str_replace(',', '', str_replace('.00', '', $pembagian_laba_masyarakat[$urut])),
+                    'kredit' => '0',
                 ];
-
-                $keterangan = $title_form[$urut].' tahun '.$tahun;
-                if (str_replace(',', '', str_replace('.00', '', $pembagian_laba_masyarakat[$urut])) != '0') {
-                    $trx['insert'][] = [
-                        'tgl_transaksi' => $data['tgl_mad'],
-                        'rekening_debit' => '3.2.01.01',
-                        'rekening_kredit' => '2.1.04.01',
-                        'idtp' => '0',
-                        'id_pinj' => '0',
-                        'id_pinj_i' => '0',
-                        'keterangan_transaksi' => $keterangan,
-                        'relasi' => '-',
-                        'jumlah' => floatval(str_replace(',', '', str_replace('.00', '', $pembagian_laba_masyarakat[$urut]))),
-                        'urutan' => '0',
-                        'id_user' => auth()->user()->id,
-                    ];
-                }
-
-                $trx['delete'][] = $keterangan;
             } else {
+                // LABA DITAHAN: alur saldo posisi > 3 dipertahankan seperti sebelumnya.
                 $saldo_tutup_buku[] = [
                     'id' => $id,
                     'kode_akun' => $kec->kd_kec,
@@ -655,7 +630,6 @@ class TransaksiController extends Controller
                     'kredit' => str_replace(',', '', str_replace('.00', '', $pembagian_laba_ditahan[$urut])),
                 ];
             }
-
             $data_id[] = $id;
         }
 
@@ -688,31 +662,31 @@ class TransaksiController extends Controller
             $saldo_debit = floatval($saldo_awal_debit) + floatval($debit);
             $saldo_kredit = floatval($saldo_awal_kredit) + floatval($kredit);
 
-            if (in_array($rek->kode_akun, array_keys($alokasi_laba))) {
+            if (in_array($rek->kode_akun, array_keys($alokasi_laba), true)) {
                 $id = str_replace('.', '', $rek->kode_akun).$tahun_tb.'00';
 
                 if ($rek->kode_akun == '3.2.01.01') {
                     $saldo_kredit += floatval($alokasi_laba['3.2.01.01']);
-                }
+                } else {
+                    $nilai_alokasi = floatval($alokasi_laba[$rek->kode_akun]);
+                    $saldo_kredit += $nilai_alokasi;
 
-                if ($rek->kode_akun == '2.1.04.03') {
-                    $keterangan = 'Laba Bagian Penyerta Modal tahun '.$tahun;
-                    if (floatval($alokasi_laba['2.1.04.03']) != '0') {
+                    $keterangan = $rek->nama_akun.' tahun '.$tahun;
+                    if ($nilai_alokasi != 0) {
                         $trx['insert'][] = [
-                            'tgl_transaksi' => $data['tgl_mad'],
+                            'tgl_transaksi' => $tgl_mad,
                             'rekening_debit' => '3.2.01.01',
-                            'rekening_kredit' => '2.1.04.03',
+                            'rekening_kredit' => $rek->kode_akun,
                             'idtp' => '0',
                             'id_pinj' => '0',
                             'id_pinj_i' => '0',
                             'keterangan_transaksi' => $keterangan,
                             'relasi' => '-',
-                            'jumlah' => floatval($alokasi_laba['2.1.04.03']),
+                            'jumlah' => $nilai_alokasi,
                             'urutan' => '0',
                             'id_user' => auth()->user()->id,
                         ];
                     }
-
                     $trx['delete'][] = $keterangan;
                 }
 

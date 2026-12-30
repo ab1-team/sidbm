@@ -24,6 +24,48 @@
                 list.forEach(function (el) { el.removeAttribute(name); });
                 return wrapper;
             },
+            each: function (callback) {
+                list.forEach(function (el, i) { callback.call(el, i, el); });
+                return wrapper;
+            },
+            map: function (callback) {
+                return wrap(list.map(function (el, i) { return callback.call(el, i, el); }));
+            },
+            val: function (value) {
+                if (arguments.length === 0) {
+                    return list[0] ? list[0].value : undefined;
+                }
+                list.forEach(function (el) { el.value = value === null || value === undefined ? '' : String(value); });
+                return wrapper;
+            },
+            html: function (value) {
+                if (arguments.length === 0) {
+                    return list[0] ? list[0].innerHTML : undefined;
+                }
+                list.forEach(function (el) { el.innerHTML = value === null || value === undefined ? '' : String(value); });
+                return wrapper;
+            },
+            text: function (value) {
+                if (arguments.length === 0) {
+                    return list[0] ? list[0].textContent : undefined;
+                }
+                list.forEach(function (el) { el.textContent = value === null || value === undefined ? '' : String(value); });
+                return wrapper;
+            },
+            data: function (name) {
+                if (!list[0]) return undefined;
+                var attr = 'data-' + String(name).replace(/[A-Z]/g, function (m) {
+                    return '-' + m.toLowerCase();
+                });
+                var raw = list[0].getAttribute(attr);
+                if (raw === null) return undefined;
+                if (raw === 'true') return true;
+                if (raw === 'false') return false;
+                return raw;
+            },
+            maskMoney: function () {
+                return wrapper;
+            },
             serialize: function () {
                 var el = list[0];
                 if (!el) return '';
@@ -46,10 +88,12 @@
                 on: function (event, delegate, handler) {
                     var fn = typeof delegate === 'function' ? delegate : handler;
                     var sel = typeof delegate === 'string' ? delegate : null;
-                    document.addEventListener(event, function (e) {
-                        if (!sel) return fn.call(document, e);
-                        var target = e.target && e.target.closest ? e.target.closest(sel) : null;
-                        if (target) return fn.call(target, e);
+                    String(event).split(/\s+/).filter(Boolean).forEach(function (eventName) {
+                        document.addEventListener(eventName, function (e) {
+                            if (!sel) return fn.call(document, e);
+                            var target = e.target && e.target.closest ? e.target.closest(sel) : null;
+                            if (target) return fn.call(target, e);
+                        });
                     });
                     return this;
                 }
@@ -94,6 +138,16 @@
         };
         xhr.send(options.data !== undefined ? options.data : null);
         return xhr;
+    };
+
+    $.each = function (obj, callback) {
+        if (!obj) return obj;
+        if (Array.isArray(obj) || (typeof obj.length === 'number' && typeof obj !== 'string')) {
+            Array.prototype.forEach.call(obj, function (item, index) { callback.call(item, index, item); });
+        } else {
+            Object.keys(obj).forEach(function (key) { callback.call(obj[key], key, obj[key]); });
+        }
+        return obj;
     };
 
     window.$ = window.jQuery = $;

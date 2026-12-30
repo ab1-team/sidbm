@@ -55,4 +55,16 @@ class Rekening extends Model
     {
         return 'kode_akun';
     }
+
+    /**
+     * Akun Utang Laba Bagian Desa dikenali dari nama_akun di COA, bukan dari kode akun.
+     */
+    public function isUtangLabaBagianDesa(): bool
+    {
+        $nama = strtolower(preg_replace('/\s+/', ' ', trim((string) $this->nama_akun)));
+
+        return str_contains($nama, 'laba')
+            && str_contains($nama, 'bagian')
+            && str_contains($nama, 'desa');
+    }
 }

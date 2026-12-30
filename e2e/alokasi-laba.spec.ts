@@ -4,7 +4,7 @@ import path from 'node:path';
 
 function artifactPath(projectName: string): string {
     fs.mkdirSync('/artifacts', { recursive: true });
-    return path.join('/artifacts', projectName === 'mobile' ? 'mobile.png' : 'desktop.png');
+    return path.join('/artifacts', projectName === 'mobile' ? 'alokasi-laba-mobile.png' : 'alokasi-laba-desktop.png');
 }
 
 test('Laporan Alokasi Laba memakai nama & saldo per kode akun COA 2.1.04.xx dan 2.1.05.xx', async ({ page }, testInfo) => {

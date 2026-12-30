@@ -11,6 +11,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const BLADE = path.join(ROOT, 'resources/views/perguliran/partials/lunas.blade.php');
 const ALOKASI_RENDERER = path.join(__dirname, 'render-alokasi-laba.php');
+const TUTUP_BUKU_RENDERER = path.join(__dirname, 'render-tutup-buku.php');
 const SWEETALERT = path.join(ROOT, 'public/assets/js/plugins/sweetalert.min.js');
 const JQUERY_SHIM = path.join(__dirname, 'jquery-shim.js');
 const PORT = Number(process.env.FIXTURE_PORT || 4317);
@@ -128,6 +129,23 @@ ${script}
 </html>`;
 }
 
+
+function prepareTutupBukuPage(html) {
+    let formScript = '';
+    const scriptTags = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || [];
+    for (const tag of scriptTags) {
+        if (tag.includes('hitungAlokasiLaba')) {
+            formScript = tag.replace(/^<script[^>]*>/i, '').replace(/<\/script>\s*$/i, '');
+            break;
+        }
+    }
+    let out = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+    out = out.replace(/<link\b[^>]*href="(?:https?:)?\/\/[^"]*"[^>]*>/gi, '');
+    out = out.replace(/<link\b[^>]*href="http:\/\/localhost[^"]*"[^>]*>/gi, '');
+    const injection = `<script src="/jquery-shim.js"></script>\n<script>\n${formScript}\n</script>\n</body>`;
+    return out.includes('</body>') ? out.replace('</body>', injection) : out + injection;
+}
+
 function send(res, status, body, type = 'application/json; charset=utf-8') {
     res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
     res.end(body);
@@ -149,6 +167,27 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/health') return send(res, 200, 'ok', 'text/plain');
 
+    if (url.pathname.startsWith('/assets/')) {
+        const rel = url.pathname.replace(/^\/+/, '');
+        const assetsRoot = path.join(ROOT, 'public', 'assets') + path.sep;
+        const file = path.resolve(ROOT, 'public', rel);
+        if (file.startsWith(assetsRoot) && fs.existsSync(file) && fs.statSync(file).isFile()) {
+            const types = {
+                '.css': 'text/css; charset=utf-8',
+                '.js': 'application/javascript; charset=utf-8',
+                '.png': 'image/png',
+                '.jpg': 'image/jpeg',
+                '.jpeg': 'image/jpeg',
+                '.svg': 'image/svg+xml',
+                '.woff': 'font/woff',
+                '.woff2': 'font/woff2',
+                '.ttf': 'font/ttf',
+                '.eot': 'application/vnd.ms-fontobject',
+            };
+            return send(res, 200, fs.readFileSync(file), types[path.extname(file).toLowerCase()] || 'application/octet-stream');
+        }
+        return send(res, 404, 'Not found', 'text/plain');
+    }
     if (url.pathname === '/jquery-shim.js') {
         return send(res, 200, fs.readFileSync(JQUERY_SHIM, 'utf8'), 'application/javascript; charset=utf-8');
     }
@@ -170,6 +209,20 @@ const server = http.createServer(async (req, res) => {
             const detail = (error.stderr ? error.stderr.toString('utf8') : String(error)).slice(0, 2000);
             console.error('Alokasi laba render failed:', detail);
             return send(res, 500, `Alokasi laba render failed: ${detail}`, 'text/plain; charset=utf-8');
+        }
+    }
+    if (url.pathname === '/transaksi/tutup-buku' || url.pathname === '/transaksi/tutup_buku') {
+        try {
+            const html = execFileSync('php', [TUTUP_BUKU_RENDERER], {
+                cwd: ROOT,
+                maxBuffer: 20 * 1024 * 1024,
+                stdio: ['ignore', 'pipe', 'pipe'],
+            }).toString('utf8');
+            return send(res, 200, prepareTutupBukuPage(html), 'text/html; charset=utf-8');
+        } catch (error) {
+            const detail = (error.stderr ? error.stderr.toString('utf8') : String(error)).slice(0, 2000);
+            console.error('Tutup buku render failed:', detail);
+            return send(res, 500, `Tutup buku render failed: ${detail}`, 'text/plain; charset=utf-8');
         }
     }
     if (url.pathname === '/perguliran' && req.method === 'GET') {
