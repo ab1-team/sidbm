@@ -184,6 +184,91 @@ class TenantDomainResolverTest extends TestCase
         $this->assertSame('mysql', DB::getDefaultConnection());
     }
 
+    public function test_dashboard_lokasi_1_menampilkan_panduan_tutup_buku_terpisah(): void
+    {
+        DB::connection('mysql')->table('kecamatan')->insert([
+            $this->kecamatan(1, 'demo.sidbm.id'),
+        ]);
+        $this->createShards('mysql', 1);
+        DB::connection('mysql')->table('users')->insert([
+            'id' => 2, 'uname' => 'demo', 'pass' => '', 'namadepan' => 'Demo',
+            'namabelakang' => 'Lokasi', 'hp' => '', 'lokasi' => 1,
+            'level' => 1, 'jabatan' => 1, 'status' => '1', 'sejak' => '2020-01-01',
+        ]);
+        config(['database.default' => 'mysql']);
+        $this->actingAs(User::on('mysql')->findOrFail(2))->withSession([
+            'lokasi' => 1,
+            'lokasi_user' => 1,
+            'nama' => 'User Demo',
+            'nama_lembaga' => 'DBM Demo',
+            'menu' => [],
+            'akses_menu' => [],
+            'tombol' => ['tahapan_perguliran.aktif'],
+            'config' => json_encode([
+                'sidebarColor' => 'primary', 'sidebarType' => 'bg-white',
+                'darkMode' => '', 'sidebarMini' => '', 'navbarFixed' => '',
+            ]),
+        ]);
+
+        $response = $this->get('http://demo.sidbm.id/dashboard');
+        $response->assertOk()->assertViewIs('dashboard.index')
+            ->assertSee('Butuh Panduan Tutup Buku?')
+            ->assertSee('href=\"/download/panduan_tutup_buku_2026.pdf\"', false)
+            ->assertDontSee('Pahami Panduan Transaksi SI DBM')
+            ->assertDontSee('/pengaturan/panduan_transaksi', false);
+
+        $dom = new \DOMDocument();
+        @$dom->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($dom);
+        $tutupBukuAlerts = [];
+        foreach ($xpath->query('//*[@role="alert"]') as $alert) {
+            if (str_contains($alert->textContent, 'Butuh Panduan Tutup Buku')) {
+                $tutupBukuAlerts[] = $alert;
+            }
+        }
+
+        $this->assertCount(1, $tutupBukuAlerts, 'Panduan Tutup Buku untuk lokasi 1 harus tampil dalam satu container alert tersendiri.');
+        $alert = $tutupBukuAlerts[0];
+        $this->assertStringContainsString('Butuh Panduan Tutup Buku?', $alert->textContent);
+        $this->assertStringNotContainsString('Pahami Panduan Transaksi SI DBM', $alert->textContent);
+
+        $hrefs = [];
+        foreach ($xpath->query('.//a', $alert) as $link) {
+            $hrefs[] = $link->getAttribute('href');
+        }
+        $this->assertSame(['/download/panduan_tutup_buku_2026.pdf'], $hrefs);
+        $this->get('/download/panduan_tutup_buku_2026.pdf')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_dashboard_lokasi_lain_menampilkan_dua_alert_panduan_terpisah(): void
+    {
+        $this->loginTenant('mysql', 107);
+        $response = $this->get('http://lendah.sidbm.id/dashboard');
+        $response->assertOk();
+
+        $dom = new \DOMDocument();
+        @$dom->loadHTML($response->getContent());
+        $xpath = new \DOMXPath($dom);
+        $transaksiAlerts = [];
+        $tutupBukuAlerts = [];
+        foreach ($xpath->query('//*[@role="alert"]') as $alert) {
+            if (str_contains($alert->textContent, 'Pahami Panduan Transaksi SI DBM')) {
+                $transaksiAlerts[] = $alert;
+            }
+            if (str_contains($alert->textContent, 'Butuh Panduan Tutup Buku')) {
+                $tutupBukuAlerts[] = $alert;
+            }
+        }
+
+        $this->assertCount(1, $transaksiAlerts);
+        $this->assertCount(1, $tutupBukuAlerts);
+        $this->assertNotSame($transaksiAlerts[0], $tutupBukuAlerts[0], 'Panduan transaksi dan tutup buku harus berada di container terpisah.');
+        $this->assertStringNotContainsString('Butuh Panduan Tutup Buku', $transaksiAlerts[0]->textContent);
+        $this->assertStringNotContainsString('Pahami Panduan Transaksi SI DBM', $tutupBukuAlerts[0]->textContent);
+    }
+
     public function test_manifest_uses_alias_and_unknown_user_location_returns_404(): void
     {
         $this->get('http://jatiyoso.sidbm.net/manifest.json')

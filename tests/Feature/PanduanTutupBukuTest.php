@@ -85,4 +85,23 @@ class PanduanTutupBukuTest extends TestCase
     {
         $this->get('/download/does-not-exist.pdf')->assertNotFound();
     }
+
+    public function test_dashboard_panduan_tutup_buku_memiliki_container_sendiri_dan_tampil_semua_lokasi(): void
+    {
+        $blade = file_get_contents(resource_path('views/dashboard/index.blade.php'));
+
+        $this->assertSame(1, substr_count($blade, "@if (Session::get('lokasi') != '1')"));
+        $this->assertSame(1, substr_count($blade, 'Pahami Panduan Transaksi SI DBM'));
+        $this->assertSame(1, substr_count($blade, 'Butuh Panduan Tutup Buku?'));
+        $this->assertSame(1, substr_count($blade, 'href="/download/panduan_tutup_buku_2026.pdf"'));
+
+        $conditionalStart = strpos($blade, "@if (Session::get('lokasi') != '1')");
+        $conditionalEnd = strpos($blade, '@endif', $conditionalStart);
+        $conditionalBlock = substr($blade, $conditionalStart, $conditionalEnd - $conditionalStart);
+        $tutupBukuStart = strpos($blade, 'Butuh Panduan Tutup Buku?');
+
+        $this->assertStringContainsString('Pahami Panduan Transaksi SI DBM', $conditionalBlock);
+        $this->assertStringNotContainsString('Butuh Panduan Tutup Buku?', $conditionalBlock);
+        $this->assertGreaterThan($conditionalEnd, $tutupBukuStart, 'Blok Panduan Tutup Buku harus di luar kondisi lokasi != 1.');
+    }
 }
