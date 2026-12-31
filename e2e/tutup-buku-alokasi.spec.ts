@@ -4,7 +4,7 @@ import path from 'node:path';
 
 function artifactPath(projectName: string): string {
     fs.mkdirSync('/artifacts', { recursive: true });
-    return path.join('/artifacts', projectName === 'mobile' ? 'mobile.png' : 'desktop.png');
+    return path.join('/artifacts', projectName === 'mobile' ? 'tutup-buku-alokasi-mobile.png' : 'tutup-buku-alokasi-desktop.png');
 }
 
 test('Form alokasi laba mengikuti rekening 2.1.04.* dengan breakdown desa dan LABA DITAHAN utuh', async ({ page }, testInfo) => {
