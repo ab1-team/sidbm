@@ -369,7 +369,13 @@ class AlokasiLabaSaldoBalanceTest extends TestCase
             ->assertOk()
             ->assertJsonPath('success', true);
 
+        // Akun 2.1.05.* (Utang Jangka Pendek Lainnya) bukan bagian input alokasi laba dan tidak boleh tampil.
+        $this->rekening('2.1.05.01', 'Utang Jangka Pendek Lainnya');
+        $this->saldo('210501202600', '2.1.05.01', 2026, 0, 0, 777);
+
         $teks = $this->teks($this->renderAlokasiLaba());
+        $this->assertStringNotContainsString('Utang Jangka Pendek Lainnya', $teks);
+        $this->assertStringNotContainsString('Rp. 777.00', $teks);
 
         // Nilai input per akun (bagian desa = SUM input desa), termasuk akun bernilai 0.
         $inputAkun = [
@@ -439,6 +445,21 @@ class AlokasiLabaSaldoBalanceTest extends TestCase
         $this->assertSame(['2001' => 200.0, '2002' => 300.0], $desa);
         $this->assertSame(1, preg_match('/Utang Laba Bagian Desa\s+Rp\.\s+([\d,.]+)/', $teks, $md));
         $this->assertEqualsWithDelta(array_sum($desa), (float) str_replace(',', '', $md[1]), 0.001);
+        // Breakdown per-desa tampil di laporan dengan nama desa dan nominal yang sama dengan input.
+        $namaDesa = DB::table('desa')->whereIn('kd_desa', array_keys($desa))->pluck('nama_desa', 'kd_desa')->all();
+        $jumlahDesaDariLaporan = 0.0;
+        foreach ($desa as $kdDesa => $nominal) {
+            $nama = $namaDesa[$kdDesa];
+            $this->assertSame(
+                1,
+                preg_match('/'.preg_quote($nama, '/').'\s+Rp\.\s+([\d,.]+)/', $teks, $mv),
+                'Baris breakdown desa '.$nama.' harus tampil.'
+            );
+            $tampil = (float) str_replace(',', '', $mv[1]);
+            $this->assertEqualsWithDelta($nominal, $tampil, 0.001, 'Nominal desa '.$nama.' harus sama dengan input.');
+            $jumlahDesaDariLaporan += $tampil;
+        }
+        $this->assertEqualsWithDelta(array_sum($desa), $jumlahDesaDariLaporan, 0.001, 'Jumlah breakdown desa harus sama dengan nominal akun.');
 
         // Nominal tersimpan di saldo = nominal tampil di laporan untuk semua akun 2.1.04.*.
         $saldoAkun = DB::table('saldo_'.self::LOKASI)

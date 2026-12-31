@@ -347,6 +347,12 @@ class SimpanAlokasiLabaRekeningTest extends TestCase
             '2002' => (float) $rows[1]->nominal,
         ]);
         $this->assertSame(0, DB::table('alokasi_laba_desa')->where('kode_akun', '2.1.04.02')->count());
+
+        // Laporan mengikuti nama akun: 2.1.04.04 (Utang Laba Bagian Desa) + breakdown desa 25/35 = 60,
+        // sedangkan 2.1.04.02 tampil sebagai akun biasa dengan nominal 55.
+        $teks = $this->teks($this->renderAlokasiLaba());
+        $this->assertStringContainsString('Pengembangan kapasitas kelompok SPP/UEP Rp. 55.00', $teks);
+        $this->assertStringContainsString('Utang Laba Bagian Desa Rp. 60.00 Tembelanggunung Rp. 25.00 Pamutuh Rp. 35.00', $teks);
     }
 
     public function test_simpan_alokasi_laba_dinamis_memakai_sum_desa_dan_tabel_terpisah(): void
@@ -423,7 +429,7 @@ class SimpanAlokasiLabaRekeningTest extends TestCase
         // Laporan Alokasi Laba membaca hasil input baru per akun 2.1.04.*.
         $teks = $this->teks($this->renderAlokasiLaba());
         $this->assertStringContainsString('Kegiatan sosial kemasyarakatan dan bantuan RTM Rp. 150.00', $teks);
-        $this->assertStringContainsString('Utang Laba Bagian Desa Rp. 500.00', $teks);
+        $this->assertStringContainsString('Utang Laba Bagian Desa Rp. 500.00 Tembelanggunung Rp. 200.00 Pamutuh Rp. 300.00', $teks);
         $this->assertStringContainsString('Pelatihan masyarakat dan kelompok pemanfaat umum Rp. 300.00', $teks);
         $this->assertStringContainsString('Utang Laba untuk Peningkatan Kapasitas Rp. 250.00', $teks);
         $this->assertStringContainsString('Utang Laba untuk Dana Sosial Rp. 150.00', $teks);

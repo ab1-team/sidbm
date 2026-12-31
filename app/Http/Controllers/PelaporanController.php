@@ -3899,12 +3899,10 @@ class PelaporanController extends Controller
 
         $data['tahun_tb'] = $thn;
         $data['surplus'] = $keuangan->laba_rugi(($data['tahun'] - 1).'-13-00');
-        $data['rekening'] = Rekening::where(function ($query) {
-            $query->where('kode_akun', 'like', '2.1.04%')
-                ->orWhere('kode_akun', 'like', '2.1.05%');
-        })->where(function ($query) use ($data) {
-            $query->whereNull('tgl_nonaktif')->orwhere('tgl_nonaktif', '>', $data['tgl_kondisi']);
-        })->orderBy('kode_akun', 'ASC')->get();
+        $data['rekening'] = Rekening::where('kode_akun', 'like', '2.1.04%')
+            ->where(function ($query) use ($data) {
+                $query->whereNull('tgl_nonaktif')->orwhere('tgl_nonaktif', '>', $data['tgl_kondisi']);
+            })->orderBy('kode_akun', 'ASC')->get();
         $data['saldo_alokasi'] = Saldo::whereIn('kode_akun', $data['rekening']->pluck('kode_akun'))
             ->where([
                 ['tahun', $data['tahun_tb']],
@@ -3912,6 +3910,22 @@ class PelaporanController extends Controller
             ])->selectRaw('kode_akun, SUM(kredit) as total_kredit')
             ->groupBy('kode_akun')
             ->pluck('total_kredit', 'kode_akun')->all();
+        $akun_bagian_desa = $data['rekening']->first(function ($rek) {
+            return $rek->isUtangLabaBagianDesa();
+        });
+        $data['alokasi_laba_desa'] = collect();
+        if ($akun_bagian_desa) {
+            $data['alokasi_laba_desa'] = DB::table('alokasi_laba_desa as ald')
+                ->join('desa', function ($join) {
+                    $join->on('desa.kd_desa', '=', 'ald.kd_desa')
+                        ->on('desa.kd_kec', '=', 'ald.kd_kec');
+                })
+                ->where('ald.kd_kec', $data['kec']->kd_kec)
+                ->where('ald.kode_akun', $akun_bagian_desa->kode_akun)
+                ->where('ald.tahun', $data['tahun_tb'])
+                ->orderBy('ald.kd_desa', 'ASC')
+                ->get(['ald.kd_desa', 'desa.nama_desa', 'ald.nominal']);
+        }
         $data['saldo_calk'] = Saldo::where([
             ['kode_akun', $data['kec']->kd_kec],
             ['tahun', $data['tahun_tb']],

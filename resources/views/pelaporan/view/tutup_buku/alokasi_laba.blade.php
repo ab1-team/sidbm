@@ -12,9 +12,10 @@
     $rekening_alokasi = $rekening->filter(function ($rek) {
         return str_starts_with($rek->kode_akun, '2.1.04');
     })->values();
-    $rekening_bagian_desa = $rekening->filter(function ($rek) {
-        return str_starts_with($rek->kode_akun, '2.1.05');
-    })->values();
+    $akun_bagian_desa = $rekening_alokasi->first(function ($rek) {
+        return method_exists($rek, 'isUtangLabaBagianDesa') && $rek->isUtangLabaBagianDesa();
+    });
+    $alokasi_laba_desa = collect($alokasi_laba_desa ?? []);
 
     $jumlah_alokasi = 0;
     $jumlah_laba_ditahan = 0;
@@ -64,6 +65,20 @@
                     Rp. {{ number_format($nominal_alokasi, 2) }}
                 </td>
             </tr>
+            @if ($akun_bagian_desa && $rek->kode_akun === $akun_bagian_desa->kode_akun)
+                @foreach ($alokasi_laba_desa as $desaRow)
+                    @php
+                        $nominal_desa = floatval($desaRow->nominal);
+                        $bg_desa = $loop->iteration % 2 == 0 ? 'rgb(255, 255, 255)' : 'rgb(230, 230, 230)';
+                    @endphp
+                    <tr style="background: {{ $bg_desa }}">
+                        <td style="padding-left: 24px;">{{ $desaRow->nama_desa }}</td>
+                        <td align="right">
+                            Rp. {{ number_format($nominal_desa, 2) }}
+                        </td>
+                    </tr>
+                @endforeach
+            @endif
         @endforeach
         <tr style="background: rgb(150, 150, 150); font-weight: bold;">
             <td height="15">
@@ -77,31 +92,6 @@
         <tr>
             <td colspan="2" height="2"></td>
         </tr>
-
-        @if ($rekening_bagian_desa->isNotEmpty())
-            <tr style="background: rgb(74, 74, 74); color: #fff;">
-                <td colspan="2" height="20">
-                    <b>Laba Bagian Desa</b>
-                </td>
-            </tr>
-            @foreach ($rekening_bagian_desa as $rek)
-                @php
-                    $nominal_desa = floatval($saldo_alokasi[$rek->kode_akun] ?? 0);
-                    $total += $nominal_desa;
-                    $bg = $loop->iteration % 2 == 0 ? 'rgb(255, 255, 255)' : 'rgb(230, 230, 230)';
-                @endphp
-                <tr style="background: {{ $bg }}">
-                    <td>{{ $rek->nama_akun }}</td>
-                    <td align="right">
-                        Rp. {{ number_format($nominal_desa, 2) }}
-                    </td>
-                </tr>
-            @endforeach
-
-            <tr>
-                <td colspan="2" height="2"></td>
-            </tr>
-        @endif
 
         <tr style="background: rgb(150, 150, 150); font-weight: bold;">
             <td colspan="2">LABA DITAHAN</td>

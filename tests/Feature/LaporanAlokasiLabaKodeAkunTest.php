@@ -24,9 +24,9 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
                 'prefix' => '',
             ],
         ]);
+        DB::purge('alokasi_test');
 
         $schema = Schema::connection('alokasi_test');
-
         $schema->create('rekening_1', function (Blueprint $table) {
             $table->string('parent_id')->nullable();
             $table->string('lev1');
@@ -47,7 +47,6 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
             $table->double('debit')->default(0);
             $table->double('kredit')->default(0);
         });
-
         $schema->create('transaksi_1', function (Blueprint $table) {
             $table->string('idt')->primary();
             $table->string('rekening_debit');
@@ -57,8 +56,6 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
             $table->double('jumlah')->default(0);
             $table->string('deleted_at')->nullable();
         });
-
-        // Tabel desa lama tetap dibuat untuk membuktikan tidak ada lagi baris desa hardcoded.
         $schema->create('desa', function (Blueprint $table) {
             $table->string('kd_desa');
             $table->string('kode_desa');
@@ -66,11 +63,12 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
             $table->string('nama_desa');
             $table->integer('sebutan')->nullable();
         });
-
         $schema->create('sebutan_desa', function (Blueprint $table) {
             $table->integer('id');
             $table->string('sebutan_desa');
         });
+        $migration = require database_path('migrations/2026_12_30_000000_create_alokasi_laba_desa_table.php');
+        $migration->up();
     }
 
     private function rekening(string $kode, string $nama, string $lev1 = '2', ?string $nonaktif = null): void
@@ -100,7 +98,21 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
         ]);
     }
 
-    private function seedShard(bool $denganAkunBagianDesa): void
+    private function alokasiDesa(string $kdKec, string $kdDesa, string $kodeAkun, int $tahun, float $nominal): void
+    {
+        $now = date('Y-m-d H:i:s');
+        DB::table('alokasi_laba_desa')->insert([
+            'kd_kec' => $kdKec,
+            'kd_desa' => $kdDesa,
+            'kode_akun' => $kodeAkun,
+            'tahun' => $tahun,
+            'nominal' => $nominal,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+    }
+
+    private function seedShard(bool $denganAkunBagianDesa = true, bool $denganDistractor = true): void
     {
         // Laba/Rugi tahun 2025 (ditampilkan pada laporan alokasi tahun 2026): surplus 4.500 - 1.000 = 3.500.
         $this->rekening('4.1.01.01', 'Pendapatan Jasa', '4');
@@ -108,9 +120,9 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
         $this->rekening('5.1.01.01', 'Biaya Operasional', '5');
         $this->saldo('510101202500', '5.1.01.01', 2025, 0, 1000, 0);
 
-        // Akun COA 2.1.04.xx (Alokasi Laba Usaha): nama dari rekening, nominal dari saldo kode akun.
+        // Akun COA 2.1.04.xx (sama dengan form input): nama dari rekening, nominal dari saldo kode akun.
         $this->rekening('2.1.04.01', 'Kegiatan sosial kemasyarakatan dan bantu RTM');
-        $this->rekening('2.1.04.02', 'Pengembangan kapasitas kelompok SPP/UEP');
+        $this->rekening('2.1.04.02', $denganAkunBagianDesa ? 'Utang Laba Bagian Desa' : 'Pengembangan kapasitas kelompok SPP/UEP');
         $this->rekening('2.1.04.03', 'Pelatihan masyarakat dan kelompok pemanfaat umum');
         $this->rekening('2.1.04.05', 'Utang Laba untuk Peningkatan Kapasitas');
         $this->rekening('2.1.04.06', 'Utang Laba untuk Dana Sosial');
@@ -120,26 +132,29 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
         $this->saldo('210405202600', '2.1.04.05', 2026, 0, 0, 250);
         $this->saldo('210406202600', '2.1.04.06', 2026, 0, 0, 150);
 
-        if ($denganAkunBagianDesa) {
-            $this->rekening('2.1.05.01', 'Bagian Desa Tembelanggunung');
-            $this->rekening('2.1.05.02', 'Bagian Desa Pamutuh');
-            $this->saldo('210501202600', '2.1.05.01', 2026, 0, 0, 500);
-            $this->saldo('210502202600', '2.1.05.02', 2026, 0, 0, 700);
+        // Distractor: 2.1.05.xx hanya Utang Jangka Pendek Lainnya dan tidak pernah diinput di alokasi laba.
+        if ($denganDistractor) {
+            $this->rekening('2.1.05.01', 'Utang Jangka Pendek Lainnya');
+            $this->saldo('210501202600', '2.1.05.01', 2026, 0, 0, 777);
         }
 
-        // Saldo lama per kecamatan (posisi 1-6). Posisi 1-3 tidak boleh lagi tampil hardcoded;
+        // Saldo lama per kecamatan (posisi 1-6). Posisi 1-3 tidak boleh tampil hardcoded;
         // posisi 4-6 tetap menjadi bagian LABA DITAHAN.
         foreach ([1 => 111, 2 => 222, 3 => 333, 4 => 1000, 5 => 150, 6 => 50] as $urut => $nilai) {
             $this->saldo('330819202600'.$urut, '33.08.19', 2026, 0, 0, $nilai);
         }
 
-        // Data desa lama dengan saldo sendiri: tidak boleh dipakai untuk baris Laba Bagian Desa.
         DB::table('sebutan_desa')->insert(['id' => 1, 'sebutan_desa' => 'Desa']);
         DB::table('desa')->insert([
-            'kd_desa' => '2001', 'kode_desa' => '33.08.19.2001', 'kd_kec' => '33.08.19',
-            'nama_desa' => 'Tembelanggunung', 'sebutan' => 1,
+            ['kd_desa' => '2001', 'kode_desa' => '33.08.19.2001', 'kd_kec' => '33.08.19', 'nama_desa' => 'Tembelanggunung', 'sebutan' => 1],
+            ['kd_desa' => '2002', 'kode_desa' => '33.08.19.2002', 'kd_kec' => '33.08.19', 'nama_desa' => 'Pamutuh', 'sebutan' => 1],
+            ['kd_desa' => '3001', 'kode_desa' => '33.08.20.3001', 'kd_kec' => '33.08.20', 'nama_desa' => 'Desa Kecamatan Lain', 'sebutan' => 1],
         ]);
-        $this->saldo('330819200120260', '33.08.19.2001', 2026, 0, 0, 9999);
+
+        if ($denganAkunBagianDesa) {
+            $this->alokasiDesa('33.08.19', '2001', '2.1.04.02', 2026, 100);
+            $this->alokasiDesa('33.08.19', '2002', '2.1.04.02', 2026, 150);
+        }
     }
 
     private function renderAlokasiLaba(): string
@@ -175,15 +190,15 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
         return $match[1];
     }
 
-    public function test_alokasi_laba_usaha_dan_laba_bagian_desa_murni_dari_rekening(): void
+    public function test_laporan_alokasi_laba_sesuai_input_2_1_04_dan_breakdown_desa(): void
     {
-        $this->seedShard(true);
+        $this->seedShard(true, true);
 
         $teks = $this->teks($this->renderAlokasiLaba());
 
-        // Item 2.1.04.xx: nama dari rekening COA (bukan title_form hardcoded), nominal dari saldo kode akun.
+        // Item 2.1.04.xx: nama dari rekening COA dan nominal dari saldo kode akun (sama dengan input).
         $this->assertStringContainsString('Kegiatan sosial kemasyarakatan dan bantu RTM Rp. 150.00', $teks);
-        $this->assertStringContainsString('Pengembangan kapasitas kelompok SPP/UEP Rp. 250.00', $teks);
+        $this->assertStringContainsString('Utang Laba Bagian Desa Rp. 250.00', $teks);
         $this->assertStringContainsString('Pelatihan masyarakat dan kelompok pemanfaat umum Rp. 300.00', $teks);
         $this->assertStringContainsString('Utang Laba untuk Peningkatan Kapasitas Rp. 250.00', $teks);
         $this->assertStringContainsString('Utang Laba untuk Dana Sosial Rp. 150.00', $teks);
@@ -195,19 +210,18 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
         $this->assertStringNotContainsString('Rp. 222.00', $teks);
         $this->assertStringNotContainsString('Rp. 333.00', $teks);
 
-        // Item 2.1.05.xx: nama & saldo dari rekening per kode akun, bukan loop desa/saldo desa.
-        $this->assertStringContainsString('Bagian Desa Tembelanggunung Rp. 500.00', $teks);
-        $this->assertStringContainsString('Bagian Desa Pamutuh Rp. 700.00', $teks);
-        $this->assertStringNotContainsString('Rp. 9,999.00', $teks);
+        // 2.1.05.xx (Utang Jangka Pendek Lainnya) tidak diambil lagi sebagai section Laba Bagian Desa.
+        $this->assertStringNotContainsString('Utang Jangka Pendek Lainnya', $teks);
+        $this->assertStringNotContainsString('Rp. 777.00', $teks);
 
-        // Tanpa total "Laba Bagian Desa": blok desa tidak punya baris Jumlah.
-        $blok_desa = $this->bagian($teks, 'Laba Bagian Desa', 'LABA DITAHAN');
-        $this->assertStringContainsString('Bagian Desa Tembelanggunung Rp. 500.00', $blok_desa);
-        $this->assertStringContainsString('Bagian Desa Pamutuh Rp. 700.00', $blok_desa);
-        $this->assertStringNotContainsString('Jumlah', $blok_desa);
+        // Breakdown per-desa dari alokasi_laba_desa + nama desa, berada di blok Alokasi Laba Usaha.
+        $blok_alokasi = $this->bagian($teks, 'Alokasi Laba Usaha', 'LABA DITAHAN');
+        $this->assertStringContainsString('Utang Laba Bagian Desa Rp. 250.00 Tembelanggunung Rp. 100.00 Pamutuh Rp. 150.00', $blok_alokasi);
+        $this->assertStringNotContainsString('Desa Kecamatan Lain', $blok_alokasi);
+        $this->assertSame(1, substr_count($teks, 'Laba Bagian Desa'), 'Hanya nama akun Utang Laba Bagian Desa, tanpa section Laba Bagian Desa terpisah.');
+        $this->assertStringNotContainsString('Bagian Desa Tembelanggunung', $teks);
 
         // Jumlah alokasi = 150+250+300+250+150 = 1.100; laba ditahan = 1.000+150+50 = 1.200.
-        $blok_alokasi = $this->bagian($teks, 'Alokasi Laba Usaha', 'Laba Bagian Desa');
         $this->assertStringContainsString('Jumlah Rp. 1,100.00', $blok_alokasi);
         $this->assertStringContainsString('Penambahan Modal DBM Rp. 1,000.00', $teks);
         $this->assertStringContainsString('Penambahan Investasi Usaha Rp. 150.00', $teks);
@@ -215,24 +229,27 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
         $this->assertStringContainsString('LABA DITAHAN Penambahan Modal DBM Rp. 1,000.00', $teks);
         $this->assertStringContainsString('Jumlah Rp. 1,200.00', $teks);
 
-        // Total = 1.100 (2.1.04.xx) + 1.200 (2.1.05.xx) + 1.200 (laba ditahan) = 3.500 = surplus.
-        $this->assertStringContainsString('Total Alokasi Laba Usaha Rp. 3,500.00', $teks);
+        // Total = 1.100 (2.1.04.xx) + 1.200 (laba ditahan) = 2.300.
+        $this->assertStringContainsString('Total Alokasi Laba Usaha Rp. 2,300.00', $teks);
         $this->assertSame(2, substr_count($teks, 'Jumlah'));
     }
 
-    public function test_fallback_shard_tanpa_akun_2_1_05_tidak_membuat_baris_palsu(): void
+    public function test_tanpa_akun_utang_laba_bagian_desa_tidak_ada_breakdown_palsu(): void
     {
-        $this->seedShard(false);
+        $this->seedShard(false, true);
 
         $teks = $this->teks($this->renderAlokasiLaba());
 
-        // Walau tabel desa & saldo desa lama ada, tanpa akun COA 2.1.05.xx tidak ada baris Laba Bagian Desa.
-        $this->assertStringNotContainsString('Laba Bagian Desa', $teks);
-        $this->assertStringNotContainsString('Bagian Desa Tembelanggunung', $teks);
+        $this->assertStringNotContainsString('Utang Laba Bagian Desa', $teks);
+        $this->assertStringNotContainsString('Tembelanggunung', $teks);
+        $this->assertStringNotContainsString('Pamutuh', $teks);
         $this->assertStringNotContainsString('Rp. 9,999.00', $teks);
+        $this->assertStringNotContainsString('Utang Jangka Pendek Lainnya', $teks);
+        $this->assertStringNotContainsString('Rp. 777.00', $teks);
 
         // Alokasi Laba Usaha & Laba Ditahan tetap dari kode akun, jumlah konsisten.
         $this->assertStringContainsString('Kegiatan sosial kemasyarakatan dan bantu RTM Rp. 150.00', $teks);
+        $this->assertStringContainsString('Pengembangan kapasitas kelompok SPP/UEP Rp. 250.00', $teks);
         $this->assertStringContainsString('Jumlah Rp. 1,100.00', $teks);
         $this->assertStringContainsString('Jumlah Rp. 1,200.00', $teks);
         $this->assertStringContainsString('Total Alokasi Laba Usaha Rp. 2,300.00', $teks);
@@ -241,12 +258,12 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
 
     public function test_item_mengikuti_nama_rekening_dan_saldo_secara_dinamis(): void
     {
-        $this->seedShard(true);
+        $this->seedShard(true, true);
         $this->rekening('2.1.04.07', 'Utang Laba untuk Cadangan Khusus');
         $this->saldo('210407202600', '2.1.04.07', 2026, 0, 0, 75);
         $this->rekening('2.1.04.08', 'Utang Laba Akun Nonaktif', '2', '2025-01-01');
         $this->saldo('210408202600', '2.1.04.08', 2026, 0, 0, 99);
-        $this->rekening('2.1.05.03', 'Bagian Desa Nonaktif', '2', '2025-01-01');
+        $this->rekening('2.1.05.03', 'Utang Jangka Pendek Nonaktif', '2', '2025-01-01');
         $this->saldo('210503202600', '2.1.05.03', 2026, 0, 0, 88);
 
         $teks = $this->teks($this->renderAlokasiLaba());
@@ -254,24 +271,52 @@ class LaporanAlokasiLabaKodeAkunTest extends TestCase
         $this->assertStringContainsString('Utang Laba untuk Cadangan Khusus Rp. 75.00', $teks);
         $this->assertStringNotContainsString('Utang Laba Akun Nonaktif', $teks);
         $this->assertStringNotContainsString('Rp. 99.00', $teks);
-        $this->assertStringNotContainsString('Bagian Desa Nonaktif', $teks);
+        $this->assertStringNotContainsString('Utang Jangka Pendek Nonaktif', $teks);
         $this->assertStringNotContainsString('Rp. 88.00', $teks);
         $this->assertStringContainsString('Jumlah Rp. 1,175.00', $teks);
-        $this->assertStringContainsString('Total Alokasi Laba Usaha Rp. 3,575.00', $teks);
+        $this->assertStringContainsString('Total Alokasi Laba Usaha Rp. 2,375.00', $teks);
     }
 
-    public function test_saldo_hanya_dari_tahun_laporan_bulan_nol(): void
+    public function test_saldo_dan_breakdown_hanya_dari_tahun_laporan_bulan_nol(): void
     {
-        $this->seedShard(true);
-        $this->saldo('210501202500', '2.1.05.01', 2025, 0, 0, 12345);
-        $this->saldo('210502202601', '2.1.05.02', 2026, 1, 0, 54321);
+        $this->seedShard(true, true);
+        $this->saldo('210401202500', '2.1.04.01', 2025, 0, 0, 12345);
+        $this->saldo('210401202601', '2.1.04.01', 2026, 1, 0, 54321);
+        $this->alokasiDesa('33.08.19', '2001', '2.1.04.02', 2025, 4321);
+        $this->alokasiDesa('33.08.19', '2002', '2.1.04.02', 2025, 6543);
+        $this->alokasiDesa('33.08.20', '3001', '2.1.04.02', 2026, 7654);
+        $this->alokasiDesa('33.08.19', '2001', '2.1.04.01', 2026, 8765);
 
         $teks = $this->teks($this->renderAlokasiLaba());
 
-        $this->assertStringContainsString('Bagian Desa Tembelanggunung Rp. 500.00', $teks);
-        $this->assertStringContainsString('Bagian Desa Pamutuh Rp. 700.00', $teks);
+        $this->assertStringContainsString('Utang Laba Bagian Desa Rp. 250.00 Tembelanggunung Rp. 100.00 Pamutuh Rp. 150.00', $teks);
         $this->assertStringNotContainsString('Rp. 12,345.00', $teks);
         $this->assertStringNotContainsString('Rp. 54,321.00', $teks);
-        $this->assertStringContainsString('Total Alokasi Laba Usaha Rp. 3,500.00', $teks);
+        $this->assertStringNotContainsString('Rp. 4,321.00', $teks);
+        $this->assertStringNotContainsString('Rp. 6,543.00', $teks);
+        $this->assertStringNotContainsString('Rp. 7,654.00', $teks);
+        $this->assertStringNotContainsString('Rp. 8,765.00', $teks);
+        $this->assertStringNotContainsString('Desa Kecamatan Lain', $teks);
+        $this->assertStringContainsString('Total Alokasi Laba Usaha Rp. 2,300.00', $teks);
+    }
+
+    public function test_akun_utang_laba_bagian_desa_dikenali_dari_nama_bukan_kode(): void
+    {
+        $this->seedShard(false, true);
+        $this->rekening('2.1.04.04', 'Utang Laba Bagian Desa');
+        $this->saldo('210404202600', '2.1.04.04', 2026, 0, 0, 60);
+        // Breakdown hanya untuk kode 2.1.04.04 (akun yang namanya cocok), bukan 2.1.04.02.
+        $this->alokasiDesa('33.08.19', '2001', '2.1.04.04', 2026, 25);
+        $this->alokasiDesa('33.08.19', '2002', '2.1.04.04', 2026, 35);
+        $this->alokasiDesa('33.08.19', '2001', '2.1.04.02', 2026, 999);
+
+        $teks = $this->teks($this->renderAlokasiLaba());
+
+        $this->assertStringContainsString('Pengembangan kapasitas kelompok SPP/UEP Rp. 250.00', $teks);
+        $this->assertStringContainsString('Utang Laba Bagian Desa Rp. 60.00 Tembelanggunung Rp. 25.00 Pamutuh Rp. 35.00', $teks);
+        $this->assertStringNotContainsString('Rp. 999.00', $teks);
+        $this->assertStringNotContainsString('Utang Jangka Pendek Lainnya', $teks);
+        $this->assertStringContainsString('Jumlah Rp. 1,160.00', $teks);
+        $this->assertStringContainsString('Total Alokasi Laba Usaha Rp. 2,360.00', $teks);
     }
 }
