@@ -16,7 +16,7 @@ test('Neraca balance dan CALK menampilkan alokasi laba 2.1.04.* serta breakdown 
     await expect(page.locator('tr').filter({ hasText: 'Jumlah Aset' })).toContainText('3,500.00');
     await expect(page.locator('tr').filter({ hasText: 'Jumlah Kewajiban' })).toContainText('1,350.00');
     await expect(page.locator('tr').filter({ hasText: 'Jumlah Ekuitas' })).toContainText('2,150.00');
-    await expect(page.locator('tr').filter({ hasText: 'Jumlah Liabilitas + Ekuitas' })).toContainText('3,500.00');
+    await expect(page.locator('tr').filter({ hasText: 'Jumlah Liabilitas + Ekuitas' }).last()).toContainText('3,500.00');
     const barisAlokasiNeraca = page.locator('tr').filter({ hasText: '2.1.04.' });
     await expect(barisAlokasiNeraca).toHaveCount(1);
     await expect(barisAlokasiNeraca).toContainText('1,350.00');
@@ -30,7 +30,7 @@ test('Neraca balance dan CALK menampilkan alokasi laba 2.1.04.* serta breakdown 
     await expect(page.locator('tr').filter({ hasText: 'Jumlah Aset' })).toContainText('3,500.00');
     await expect(page.locator('tr').filter({ hasText: 'Jumlah Kewajiban' })).toContainText('1,350.00');
     await expect(page.locator('tr').filter({ hasText: 'Jumlah Ekuitas' })).toContainText('2,150.00');
-    await expect(page.locator('tr').filter({ hasText: 'Jumlah Liabilitas + Ekuitas' })).toContainText('3,500.00');
+    await expect(page.locator('tr').filter({ hasText: 'Jumlah Liabilitas + Ekuitas' }).last()).toContainText('3,500.00');
 
     const akunAlokasi: Array<[string, string]> = [
         ['2.1.04.01', '150.00'],
