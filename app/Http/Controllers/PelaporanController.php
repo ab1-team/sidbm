@@ -711,18 +711,27 @@ class PelaporanController extends Controller
             ->groupBy('kode_akun')
             ->pluck('total_kredit', 'kode_akun')->all();
 
+        // Nama desa dipetakan di PHP (bukan JOIN SQL): kolom `desa` dan
+        // `alokasi_laba_desa` dapat memiliki collation berbeda antar server
+        // production sehingga MySQL gagal 1267 "Illegal mix of collations".
+        $nama_desa_by_kd = Desa::where('kd_kec', $kec->kd_kec)
+            ->pluck('nama_desa', 'kd_desa')->all();
+
         $alokasi_laba_desa = collect();
         if ($akun_bagian_desa) {
-            $alokasi_laba_desa = DB::table('alokasi_laba_desa as ald')
-                ->join('desa', function ($join) {
-                    $join->on('desa.kd_desa', '=', 'ald.kd_desa')
-                        ->on('desa.kd_kec', '=', 'ald.kd_kec');
-                })
-                ->where('ald.kd_kec', $kec->kd_kec)
-                ->where('ald.kode_akun', $akun_bagian_desa->kode_akun)
-                ->where('ald.tahun', $thn)
-                ->orderBy('ald.kd_desa', 'ASC')
-                ->get(['ald.kd_desa', 'desa.nama_desa', 'ald.nominal']);
+            $alokasi_laba_desa = DB::table('alokasi_laba_desa')
+                ->where('kd_kec', $kec->kd_kec)
+                ->where('kode_akun', $akun_bagian_desa->kode_akun)
+                ->where('tahun', $thn)
+                ->orderBy('kd_desa', 'ASC')
+                ->get(['kd_desa', 'nominal'])
+                ->map(function ($row) use ($nama_desa_by_kd) {
+                    return (object) [
+                        'kd_desa' => $row->kd_desa,
+                        'nama_desa' => $nama_desa_by_kd[$row->kd_desa] ?? $row->kd_desa,
+                        'nominal' => $row->nominal,
+                    ];
+                });
         }
 
         // Rekap per desa: pakai alokasi_laba_desa untuk tahun yang punya data baru,
@@ -4039,18 +4048,26 @@ class PelaporanController extends Controller
         $akun_bagian_desa = $data['rekening']->first(function ($rek) {
             return $rek->isUtangLabaBagianDesa();
         });
+        $nama_desa_by_kd = Desa::where('kd_kec', $data['kec']->kd_kec)
+            ->pluck('nama_desa', 'kd_desa')->all();
+
         $data['alokasi_laba_desa'] = collect();
         if ($akun_bagian_desa) {
-            $data['alokasi_laba_desa'] = DB::table('alokasi_laba_desa as ald')
-                ->join('desa', function ($join) {
-                    $join->on('desa.kd_desa', '=', 'ald.kd_desa')
-                        ->on('desa.kd_kec', '=', 'ald.kd_kec');
-                })
-                ->where('ald.kd_kec', $data['kec']->kd_kec)
-                ->where('ald.kode_akun', $akun_bagian_desa->kode_akun)
-                ->where('ald.tahun', $data['tahun_tb'])
-                ->orderBy('ald.kd_desa', 'ASC')
-                ->get(['ald.kd_desa', 'desa.nama_desa', 'ald.nominal']);
+            // Tanpa JOIN SQL ke `desa` agar tidak terkena MySQL 1267 akibat
+            // collation tabel/kolom yang berbeda antar server production.
+            $data['alokasi_laba_desa'] = DB::table('alokasi_laba_desa')
+                ->where('kd_kec', $data['kec']->kd_kec)
+                ->where('kode_akun', $akun_bagian_desa->kode_akun)
+                ->where('tahun', $data['tahun_tb'])
+                ->orderBy('kd_desa', 'ASC')
+                ->get(['kd_desa', 'nominal'])
+                ->map(function ($row) use ($nama_desa_by_kd) {
+                    return (object) [
+                        'kd_desa' => $row->kd_desa,
+                        'nama_desa' => $nama_desa_by_kd[$row->kd_desa] ?? $row->kd_desa,
+                        'nominal' => $row->nominal,
+                    ];
+                });
         }
         $data['saldo_calk'] = Saldo::where([
             ['kode_akun', $data['kec']->kd_kec],
