@@ -11,6 +11,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const BLADE = path.join(ROOT, 'resources/views/perguliran/partials/lunas.blade.php');
 const ALOKASI_RENDERER = path.join(__dirname, 'render-alokasi-laba.php');
+const NERACA_CALK_RENDERER = path.join(__dirname, 'render-neraca-calk.php');
 const TUTUP_BUKU_RENDERER = path.join(__dirname, 'render-tutup-buku.php');
 const SWEETALERT = path.join(ROOT, 'public/assets/js/plugins/sweetalert.min.js');
 const JQUERY_SHIM = path.join(__dirname, 'jquery-shim.js');
@@ -209,6 +210,21 @@ const server = http.createServer(async (req, res) => {
             const detail = (error.stderr ? error.stderr.toString('utf8') : String(error)).slice(0, 2000);
             console.error('Alokasi laba render failed:', detail);
             return send(res, 500, `Alokasi laba render failed: ${detail}`, 'text/plain; charset=utf-8');
+        }
+    }
+    if (url.pathname === '/laporan/calk' || url.pathname === '/laporan/neraca') {
+        try {
+            const mode = url.pathname.endsWith('/neraca') ? 'neraca' : 'calk';
+            const html = execFileSync('php', [NERACA_CALK_RENDERER, mode], {
+                cwd: ROOT,
+                maxBuffer: 20 * 1024 * 1024,
+                stdio: ['ignore', 'pipe', 'pipe'],
+            }).toString('utf8');
+            return send(res, 200, html, 'text/html; charset=utf-8');
+        } catch (error) {
+            const detail = (error.stderr ? error.stderr.toString('utf8') : String(error)).slice(0, 2000);
+            console.error('Neraca/CALK render failed:', detail);
+            return send(res, 500, `Neraca/CALK render failed: ${detail}`, 'text/plain; charset=utf-8');
         }
     }
     if (url.pathname === '/transaksi/tutup-buku' || url.pathname === '/transaksi/tutup_buku') {
