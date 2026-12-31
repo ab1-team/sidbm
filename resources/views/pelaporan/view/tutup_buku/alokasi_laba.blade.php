@@ -72,7 +72,7 @@
                         $bg_desa = $loop->iteration % 2 == 0 ? 'rgb(255, 255, 255)' : 'rgb(230, 230, 230)';
                     @endphp
                     <tr style="background: {{ $bg_desa }}">
-                        <td style="padding-left: 24px;">{{ $desaRow->nama_desa }}</td>
+                        <td style="padding-left: 24px !important;">{{ $desaRow->nama_desa }}</td>
                         <td align="right">
                             Rp. {{ number_format($nominal_desa, 2) }}
                         </td>
