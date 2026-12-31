@@ -683,6 +683,133 @@ class PelaporanController extends Controller
         }
     }
 
+    /**
+     * Data alokasi laba untuk CALK: menggabungkan sumber baru alokasi_laba_desa
+     * dan saldo rekening 2.1.04.* dengan data Saldo lama agar angka CALK sama
+     * dengan input dan laporan Alokasi Laba.
+     */
+    private function dataAlokasiLabaCalk(array $data): array
+    {
+        $keuangan = new Keuangan;
+        $kec = $data['kec'];
+        $thn = (int) $data['tahun'];
+        $tgl_kondisi = $data['tgl_kondisi'];
+
+        $rekening_alokasi = Rekening::where('kode_akun', 'like', '2.1.04%')
+            ->where(function ($query) use ($tgl_kondisi) {
+                $query->whereNull('tgl_nonaktif')->orwhere('tgl_nonaktif', '>', $tgl_kondisi);
+            })->orderBy('kode_akun', 'ASC')->get();
+        $akun_bagian_desa = $rekening_alokasi->first(function ($rek) {
+            return method_exists($rek, 'isUtangLabaBagianDesa') && $rek->isUtangLabaBagianDesa();
+        });
+
+        $saldo_alokasi = Saldo::whereIn('kode_akun', $rekening_alokasi->pluck('kode_akun'))
+            ->where([
+                ['tahun', $thn],
+                ['bulan', '0'],
+            ])->selectRaw('kode_akun, SUM(kredit) as total_kredit')
+            ->groupBy('kode_akun')
+            ->pluck('total_kredit', 'kode_akun')->all();
+
+        $alokasi_laba_desa = collect();
+        if ($akun_bagian_desa) {
+            $alokasi_laba_desa = DB::table('alokasi_laba_desa as ald')
+                ->join('desa', function ($join) {
+                    $join->on('desa.kd_desa', '=', 'ald.kd_desa')
+                        ->on('desa.kd_kec', '=', 'ald.kd_kec');
+                })
+                ->where('ald.kd_kec', $kec->kd_kec)
+                ->where('ald.kode_akun', $akun_bagian_desa->kode_akun)
+                ->where('ald.tahun', $thn)
+                ->orderBy('ald.kd_desa', 'ASC')
+                ->get(['ald.kd_desa', 'desa.nama_desa', 'ald.nominal']);
+        }
+
+        // Rekap per desa: pakai alokasi_laba_desa untuk tahun yang punya data baru,
+        // Saldo kode_desa lama hanya untuk tahun yang belum punya alokasi_laba_desa.
+        $kode_desa = $kec->desa->pluck('kode_desa')->all();
+        $kode_desa_by_kd = $kec->desa->pluck('kode_desa', 'kd_desa')->all();
+        $rekap_pades = array_fill_keys($kode_desa, [
+            'sampai_tahun_lalu' => 0,
+            'tahun_terakhir' => 0,
+            'total' => 0,
+        ]);
+
+        $alokasi_desa_semua = DB::table('alokasi_laba_desa')
+            ->where('kd_kec', $kec->kd_kec)
+            ->where('tahun', '<=', $thn)
+            ->when($akun_bagian_desa, function ($query) use ($akun_bagian_desa) {
+                $query->where('kode_akun', $akun_bagian_desa->kode_akun);
+            })
+            ->get(['kd_desa', 'tahun', 'nominal']);
+        $tahun_alokasi_baru = $alokasi_desa_semua->pluck('tahun')->unique()->all();
+
+        $saldo_lama = Saldo::whereIn('kode_akun', $kode_desa)
+            ->where('bulan', 0)
+            ->where('tahun', '<=', $thn)
+            ->when(count($tahun_alokasi_baru) > 0, function ($query) use ($tahun_alokasi_baru) {
+                $query->whereNotIn('tahun', $tahun_alokasi_baru);
+            })->get(['kode_akun', 'tahun', 'kredit']);
+        foreach ($saldo_lama as $row) {
+            if (! isset($rekap_pades[$row->kode_akun])) {
+                continue;
+            }
+            $kolom = ((int) $row->tahun - 1) === $thn - 1 ? 'tahun_terakhir' : 'sampai_tahun_lalu';
+            $rekap_pades[$row->kode_akun][$kolom] += (float) $row->kredit;
+        }
+        foreach ($alokasi_desa_semua as $row) {
+            $kode = $kode_desa_by_kd[$row->kd_desa] ?? null;
+            if ($kode === null || ! isset($rekap_pades[$kode])) {
+                continue;
+            }
+            $kolom = ((int) $row->tahun - 1) === $thn - 1 ? 'tahun_terakhir' : 'sampai_tahun_lalu';
+            $rekap_pades[$kode][$kolom] += (float) $row->nominal;
+        }
+        foreach ($rekap_pades as $kode => $nilai) {
+            $rekap_pades[$kode]['total'] = $nilai['sampai_tahun_lalu'] + $nilai['tahun_terakhir'];
+        }
+
+        $rekap_masyarakat = $keuangan->rekapPembagianLabaKec($kec->kd_kec, $thn);
+
+        // Model alokasi baru mengisi bagian masyarakat lewat rekening 2.1.04.*
+        // (posisi lama 1-3 tidak dipakai lagi). Petakan ke tiga kategori CALK
+        // ketika posisi lama tahun terakhir masih kosong.
+        $legacy_masyarakat = 0.0;
+        foreach ([1, 2, 3] as $urut) {
+            $legacy_masyarakat += (float) ($rekap_masyarakat[$urut]['tahun_terakhir'] ?? 0);
+        }
+        if ($legacy_masyarakat == 0.0) {
+            foreach ($rekening_alokasi as $rek) {
+                if ($akun_bagian_desa && $rek->kode_akun === $akun_bagian_desa->kode_akun) {
+                    continue;
+                }
+                $nama = strtolower(preg_replace('/\s+/', ' ', trim((string) $rek->nama_akun)));
+                $kategori = null;
+                if (str_contains($nama, 'kegiatan sosial') || str_contains($nama, 'bantuan rtm') || str_contains($nama, 'bantuan rumah tangga')) {
+                    $kategori = 1;
+                } elseif (str_contains($nama, 'kapasitas')) {
+                    $kategori = 2;
+                } elseif (str_contains($nama, 'pelatihan')) {
+                    $kategori = 3;
+                }
+                if ($kategori !== null && isset($rekap_masyarakat[$kategori])) {
+                    $nominal = (float) ($saldo_alokasi[$rek->kode_akun] ?? 0);
+                    $rekap_masyarakat[$kategori]['tahun_terakhir'] += $nominal;
+                    $rekap_masyarakat[$kategori]['total'] = $rekap_masyarakat[$kategori]['sampai_tahun_lalu'] + $rekap_masyarakat[$kategori]['tahun_terakhir'];
+                }
+            }
+        }
+
+        return [
+            'rekap_pades' => $rekap_pades,
+            'rekap_masyarakat' => $rekap_masyarakat,
+            'rekening_alokasi' => $rekening_alokasi,
+            'saldo_alokasi' => $saldo_alokasi,
+            'akun_bagian_desa' => $akun_bagian_desa,
+            'alokasi_laba_desa' => $alokasi_laba_desa,
+        ];
+    }
+
     private function CALK(array $data)
     {
         $keuangan = new Keuangan;
@@ -760,8 +887,7 @@ class PelaporanController extends Controller
             ['lokasi', str_replace('_', '', config('tenant.suffix'))],
         ])->aktif()->first();
 
-        $data['rekap_pades'] = $keuangan->rekapPembagianLabaDesa($data['kec']->desa->pluck('kode_desa'), $thn);
-        $data['rekap_masyarakat'] = $keuangan->rekapPembagianLabaKec($data['kec']->kd_kec, $thn);
+        $data = array_merge($data, $this->dataAlokasiLabaCalk($data));
 
         $calk = json_decode($data['kec']->calk, true);
         $data['pointA'] = $calk['calk']['A'] ?? '';
@@ -4088,8 +4214,7 @@ class PelaporanController extends Controller
             ['lokasi', str_replace('_', '', config('tenant.suffix'))],
         ])->aktif()->first();
 
-        $data['rekap_pades'] = $keuangan->rekapPembagianLabaDesa($data['kec']->desa->pluck('kode_desa'), $thn);
-        $data['rekap_masyarakat'] = $keuangan->rekapPembagianLabaKec($data['kec']->kd_kec, $thn);
+        $data = array_merge($data, $this->dataAlokasiLabaCalk($data));
 
         $calk = json_decode($data['kec']->calk, true);
         $data['pointA'] = $calk['calk']['A'] ?? '';

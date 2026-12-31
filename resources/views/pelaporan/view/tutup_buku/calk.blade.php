@@ -315,6 +315,71 @@
             <div style="text-transform: uppercase;">
                 Ketentuan Pembagian Laba Usaha
             </div>
+            @if (isset($rekening_alokasi) && count($rekening_alokasi) > 0)
+                @php
+                    $jumlah_alokasi_calk = 0;
+                    $jumlah_laba_ditahan_calk = 0;
+                    $label_laba_ditahan = [
+                        4 => 'Penambahan Modal DBM',
+                        5 => 'Penambahan Investasi Usaha',
+                        6 => 'Pendirian Unit Usaha',
+                    ];
+                @endphp
+                <div style="margin: 6px 0;">Alokasi Laba Usaha Tahun {{ $tahun - 1 }}</div>
+                <table style="margin-left: 15px; margin-bottom: 6px;">
+                    <tr>
+                        <td class="b">Kode</td>
+                        <td class="b">Nama Akun</td>
+                        <td class="b" width="90" align="right">Saldo</td>
+                    </tr>
+                    @foreach ($rekening_alokasi as $rek)
+                        @php
+                            $nominal_alokasi = floatval($saldo_alokasi[$rek->kode_akun] ?? 0);
+                            $jumlah_alokasi_calk += $nominal_alokasi;
+                        @endphp
+                        <tr>
+                            <td>{{ $rek->kode_akun }}</td>
+                            <td>{{ $rek->nama_akun }}</td>
+                            <td align="right">{{ number_format($nominal_alokasi, 2) }}</td>
+                        </tr>
+                        @if (isset($akun_bagian_desa) && $akun_bagian_desa && $rek->kode_akun === $akun_bagian_desa->kode_akun)
+                            @foreach (($alokasi_laba_desa ?? collect()) as $desaRow)
+                                <tr>
+                                    <td></td>
+                                    <td style="padding-left: 20px !important;">{{ $desaRow->nama_desa }}</td>
+                                    <td align="right">{{ number_format(floatval($desaRow->nominal), 2) }}</td>
+                                </tr>
+                            @endforeach
+                        @endif
+                    @endforeach
+                    <tr style="font-weight: bold;">
+                        <td colspan="2">Jumlah Alokasi Laba</td>
+                        <td align="right">{{ number_format($jumlah_alokasi_calk, 2) }}</td>
+                    </tr>
+                    <tr>
+                        <td colspan="3"><b>LABA DITAHAN</b></td>
+                    </tr>
+                    @foreach ($label_laba_ditahan as $urut => $label)
+                        @php
+                            $nominal_ditahan = floatval($rekap_masyarakat[$urut]['tahun_terakhir'] ?? 0);
+                            $jumlah_laba_ditahan_calk += $nominal_ditahan;
+                        @endphp
+                        <tr>
+                            <td></td>
+                            <td>{{ $label }}</td>
+                            <td align="right">{{ number_format($nominal_ditahan, 2) }}</td>
+                        </tr>
+                    @endforeach
+                    <tr style="font-weight: bold;">
+                        <td colspan="2">Jumlah LABA DITAHAN</td>
+                        <td align="right">{{ number_format($jumlah_laba_ditahan_calk, 2) }}</td>
+                    </tr>
+                    <tr style="background: rgb(74, 74, 74); color: #fff; font-weight: bold;">
+                        <td colspan="2">Total Alokasi Laba Usaha</td>
+                        <td align="right">{{ number_format($jumlah_alokasi_calk + $jumlah_laba_ditahan_calk, 2) }}</td>
+                    </tr>
+                </table>
+            @endif
             <ol>
                 <li>
                     Pembagian atas laba usaha dibagi menjadi Laba dibagikan dan laba ditahan sesuai dengan ketentuan pada
